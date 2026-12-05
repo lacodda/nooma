@@ -1312,8 +1312,9 @@ Words of part {i}.
     #[test]
     fn the_window_never_asks_for_more_than_a_screen() {
         let notes = tempfile::tempdir().unwrap();
+        // Sixty texts, not one: copies of one text would be one row.
         for i in 0..60 {
-            std::fs::write(notes.path().join(format!("{i}.txt")), "shared word\n").unwrap();
+            std::fs::write(notes.path().join(format!("{i}.txt")), format!("shared word {i}\n")).unwrap();
         }
         let (_store, state) = library_with(notes.path());
         updated(&state);
