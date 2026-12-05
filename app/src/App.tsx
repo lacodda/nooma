@@ -680,6 +680,10 @@ function Body({
     ) : null
   const notes = [
     ...(found !== null && !found.all_words && hits.some((hit) => hit.words !== null) ? [t('results.partial')] : []),
+    // No row holds a word of the query: what the meaning gives is the nearest
+    // there is, which in a small library is all of it, and a query of nonsense
+    // has a nearest too. Said, not hidden - see ADR 0015.
+    ...(example === null && byMeaning && hits.length > 0 && hits.every((hit) => hit.words === null) ? [t('results.onlyMeaning')] : []),
     ...(found !== null && found.behind > 0 ? [t('results.behind', { count: found.behind })] : []),
   ]
   const best = hits[0]?.score ?? 1

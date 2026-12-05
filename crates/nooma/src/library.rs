@@ -521,6 +521,13 @@ pub fn find(args: FindArgs) -> Result<()> {
         // them, not every one.
         println!("no document holds every word of {:?}; these hold some", args.query);
         println!();
+    } else if answer.hits.iter().all(|ranked| ranked.words.is_none()) {
+        // No row holds a word of the query: the meaning's rows are the nearest
+        // there is - in a small library all of it, and for a query of nonsense
+        // too. A cosine cannot tell that from an answer (ADR 0015), so it is
+        // said rather than hidden.
+        println!("none of these holds a word of {:?}; they are only the nearest in meaning", args.query);
+        println!();
     }
     for ranked in &answer.hits {
         print_ranked(ranked, answer.all_words);

@@ -49,6 +49,17 @@ The line is high on purpose: a row that hides a document which is not the same t
 
 The first three are one row, the rest are rows of their own. In the archive nothing fell between 0.82 and 0.94, and the line is in that gap.
 
+## Nearest is not found
+
+The meaning always has a nearest document, and in a small library it has all of them. Asked `zzzqqq`, a library of ten notes answers with ten, each at a cosine of about 0.78: the model puts every text within a narrow band of every other, nonsense included. A threshold would be the obvious cure, and v0.18.0 measured whether one exists, on both query sets and on queries no document answers - keyboard nonsense, made-up words, and questions on subjects neither library holds. None does:
+
+- **A cosine.** Nonsense reaches 0.82 in the 24 documents of the synthetic set and 0.87 in the 1,299 of the private archive, while answers start at 0.80 and their median is 0.865: the nearest of more documents is nearer, so any fixed line is wrong for some library.
+- **The cosine against the library's own spread.** An answer can stand only 1.3 standard deviations above the library's mean for its question, where the nearest of 1,299 documents to nonsense stands 3.9 above - about what the nearest of that many unrelated texts does.
+- **How nonsense the question itself reads to the model.** Keyboard mash sits close to one direction of the model's space, but so do real one-word questions: *Salary* and *visit* read as near to it as `zzzqqq`.
+- **How the model's tokenizer splits the question.** Nonsense falls into short pieces, but so do *Groceries* and *embassy*.
+
+Each line that kept nonsense out would also drop answers - first those to short questions asked in the other language than the library's, which is what the meaning is there for. So nooma does not hide what the meaning found. It says what it is: when no row holds a word of the question, the list is headed `none of these has the query's words - only the nearest in meaning`, and each row keeps its cosine.
+
 ## No dial
 
 The balance between the words and the meaning is not a setting. A dial would hand the measurement to the person searching, who would have to find out by trying what the query sets below already say. The numbers - how fast a place stops counting, how much the words weigh against the meaning, how much a share of the question counts, how much freshness adds - were measured, and changing any of them is measured the same way.

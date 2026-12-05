@@ -447,6 +447,14 @@ describe('App', () => {
     expect(screen.getByText('some words')).toBeTruthy()
   })
 
+  it('says when no row holds a word of the query: they are only the nearest in meaning', async () => {
+    answer(oneSource, ready, { ...whole, all_words: false, hits: [supply] }, { ...byWords, all_words: false, hits: [] })
+    render(<App />)
+    await typed('zzzqqq')
+    expect(await screen.findByText(/none of these has the query's words - only the nearest in meaning/)).toBeTruthy()
+    expect(screen.getByRole('list', { name: 'Results' }).querySelectorAll('li')).toHaveLength(1)
+  })
+
   it('shows copies of one text as one row, and names each place in the preview, opened where it is', async () => {
     windowWide(true)
     const copied: Ranked = {

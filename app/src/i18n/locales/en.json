@@ -35,6 +35,7 @@
     "found_one": "{{count}} found",
     "found_other": "{{count}} found",
     "partial": "no document has every word - these have some",
+    "onlyMeaning": "none of these has the query's words - only the nearest in meaning",
     "nothingWords": "No document contains these words.",
     "similarSection": "Similar to the pasted passage",
     "nothingSimilar": "Nothing in your files is close to this passage.",
