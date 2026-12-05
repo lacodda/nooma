@@ -34,7 +34,7 @@ tantivy = "0.27"
 # with FULLTEXT_FORMAT_VERSION, or the stored words are looked up by other
 # rules and quietly do not match. 2.20261016 added Ukrainian and left both
 # alone: no stem of 51 thousand words moved.
-frostem = { version = "~2.20261016.4", default-features = false, features = ["russian", "english"] }
+frostem = { version = "~2.20261016.6", default-features = false, features = ["russian", "english"] }
 # Text out of PDF, page by page, in pure Rust. Without its default features:
 # colour management is for rendering, which nooma does not do; the old RC4
 # cipher stays, since a PDF locked only by an owner password still has to be

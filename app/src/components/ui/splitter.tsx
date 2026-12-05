@@ -224,7 +224,7 @@ export function SplitterPane({ min, max, collapsible, collapsedSize = 0, classNa
 
 export const splitterHandleVariants = cva(
   cn(
-    'z-10 shrink-0 touch-none select-none bg-line target-min outline-none',
+    'z-10 shrink-0 touch-none select-none bg-line target-min forced-fill',
     '[transition:background-color_var(--duration-quick)_var(--ease-out)]',
     'hover:bg-accent data-[dragging]:bg-accent',
     'focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',

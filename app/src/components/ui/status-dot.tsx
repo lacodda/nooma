@@ -40,14 +40,15 @@ import { cn } from 'dowel-ui'
  * those in one of the four would be a claim the product did not make. */
 export type Status = 'good' | 'warn' | 'bad' | 'info' | 'neutral'
 
-export const statusDotVariants = cva('inline-block shrink-0 rounded-full', {
+// `forced-datum`: the hue is the status, and a contrast theme has no green.
+export const statusDotVariants = cva('inline-block shrink-0 rounded-full forced-datum', {
   variants: {
     status: {
       good: 'bg-good',
       warn: 'bg-warn',
       bad: 'bg-bad',
       info: 'bg-info',
-      neutral: 'bg-line-2',
+      neutral: 'bg-edge',
     },
     size: {
       /* Beside `text-xs`, where a dot much larger than the x-height reads as a
@@ -207,7 +208,7 @@ export function StatusBadge({
             // `currentColor` rather than the status fill: inside the badge the
             // text already carries the hue, and a second token would drift
             // from it the first time either changed.
-            'bg-current',
+            'bg-current forced-fill',
           )}
           aria-hidden
         />
