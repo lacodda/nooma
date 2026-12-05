@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, type Passage, type Ranked, type Shown } from '@/lib/api'
+import { api, type Duplicate, type Passage, type Ranked, type Shown, type Source } from '@/lib/api'
 import { type Mark, ordered, sentenceIn, utf16Ranges } from '@/lib/marks'
+import { folderOf } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 import { wantsWhy } from '@/lib/why'
 import { MARK_CLASSES, Note } from '@/Note'
@@ -40,6 +41,8 @@ const SETTLE_MS = 50
  * searches' first. */
 const EXPLAIN_MS = 250
 
+const BACKSLASH = String.fromCharCode(92)
+
 const KIND_LABELS: Record<Shown['kind'], string> = { markdown: 'MD', text: 'TXT', pdf: 'PDF', docx: 'DOCX', epub: 'EPUB', image: 'IMG' }
 
 export type Copying = 'idle' | 'copied' | 'failed'
@@ -58,6 +61,8 @@ export interface PreviewProps {
   onShown: (path: string, line: number, shown: Shown | null) => void
   onQuote: () => void
   copying: Copying
+  /** The folders searched, by which a copy's place is said the short way. */
+  sources: readonly Source[]
 }
 
 interface Around {
@@ -66,7 +71,7 @@ interface Around {
   after: number
 }
 
-export function Preview({ hit, query, explain, stamp, onShown, onQuote, copying }: PreviewProps) {
+export function Preview({ hit, query, explain, stamp, onShown, onQuote, copying, sources }: PreviewProps) {
   const { t } = useTranslation()
   const target = `${hit.path}\n${hit.line}\n${query ?? ''}`
   const [around, setAround] = useState<Around>({ target, before: AROUND, after: AROUND })
@@ -182,6 +187,7 @@ export function Preview({ hit, query, explain, stamp, onShown, onQuote, copying 
       path={current.path}
       title={current.title}
       badge={recognized ? <Badge variant="outline" title={t('results.ocrHint')} className="shrink-0 rounded-xs px-1.5 py-0 font-mono text-2xs font-normal">{t('results.ocr')}</Badge> : null}
+      elsewhere={hit.copies.length > 0 ? <Elsewhere copies={hit.copies} sources={sources} /> : null}
       scroller={scroller}
       body={
         <>
@@ -233,6 +239,7 @@ function Frame({
   path,
   title,
   badge,
+  elsewhere,
   scroller,
   body,
   foot,
@@ -241,6 +248,8 @@ function Frame({
   path: string
   title: string
   badge?: ReactNode
+  /** The other places the same text is in, under the path. */
+  elsewhere?: ReactNode
   scroller?: Ref<HTMLDivElement>
   body: ReactNode
   foot?: ReactNode
@@ -257,12 +266,43 @@ function Frame({
         <p className="mt-0.5 truncate font-mono text-2xs text-faint" title={path}>
           {path}
         </p>
+        {elsewhere}
       </header>
       <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {body}
       </div>
       {foot !== undefined && <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line px-4 py-2">{foot}</footer>}
     </section>
+  )
+}
+
+/** The other places a row's text is in, each opened where its chunk is: said
+ * by the folder inside its source and the file's name, since copies are
+ * mostly the same name in another folder. */
+function Elsewhere({ copies, sources }: { copies: readonly Duplicate[]; sources: readonly Source[] }) {
+  const { t } = useTranslation()
+  return (
+    <div data-elsewhere className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 font-mono text-2xs text-faint">
+      <span className="shrink-0">{t('preview.elsewhere')}</span>
+      {copies.map((copy) => {
+        const separator = copy.path.includes(BACKSLASH) ? BACKSLASH : '/'
+        const name = copy.path.slice(copy.path.lastIndexOf(separator) + 1)
+        const page = copy.page !== undefined ? ` · ${t('results.page', { page: copy.page })}` : ''
+        const nearly = copy.likeness < 1 ? ` · ${t('preview.nearly')}` : ''
+        return (
+          <Button
+            key={copy.path}
+            variant="link"
+            size="xs"
+            title={copy.path}
+            onClick={() => void api.open(copy.path, copy.line)}
+            className="h-auto min-w-0 truncate p-0 font-mono text-2xs"
+          >
+            {`${folderOf(copy.path, sources)}${separator}${name}${page}${nearly}`}
+          </Button>
+        )
+      })}
+    </div>
   )
 }
 

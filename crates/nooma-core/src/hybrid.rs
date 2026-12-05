@@ -35,12 +35,22 @@
 //! never against a document that answers better. The weight falls by half
 //! every thirty days.
 //!
+//! # One text, one row
+//!
+//! A note copied into another folder, or printed to a PDF, answers a search
+//! as well as the note does - and a list of the same text three times is a
+//! list with two answers missing from its first ten. Documents whose prints
+//! say they are copies of one text (see [`crate::copies`]) are one row: the
+//! copy ranked first shows the text, and names the others. They do not add
+//! up: three copies of a note rank as the note does.
+//!
 //! The numbers are measured, not chosen: `nooma eval` over both query sets, a
 //! flat region of settings that score alike, and the middle of it. There is no
 //! dial for the balance between words and meaning - a dial would hand the
 //! measurement to the person searching.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use serde::Serialize;
 
@@ -101,6 +111,30 @@ pub struct Ranked {
     /// query's - told apart by alphabet, as the full-text half tells them:
     /// the row a person would otherwise not see a reason for.
     pub across: bool,
+    /// The other places the same text is in, best ranked first: copies of
+    /// this document the search found too, folded into its row.
+    pub copies: Vec<Duplicate>,
+}
+
+/// Another place the text of a row is in.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Duplicate {
+    /// The file.
+    pub path: PathBuf,
+    /// What it is, as [`Hit::kind`] says it.
+    pub kind: String,
+    /// Its title.
+    pub title: String,
+    /// The line of the chunk found in it - where an editor opens it.
+    pub line: u32,
+    /// The page of that chunk, in a PDF.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<u32>,
+    /// When the file was last modified, in seconds since the epoch.
+    pub modified: i64,
+    /// How much of its text is the row's, from 0 to 1, as the prints
+    /// estimate it: one for the same text.
+    pub likeness: f32,
 }
 
 /// What a search answers.
@@ -175,16 +209,48 @@ pub fn fuse(words: Matched, meaning: Vec<Hit>, now: i64, limit: usize) -> Answer
                 words,
                 meaning,
                 across: false,
+                copies: Vec::new(),
             }
         })
         .collect();
     // Ties go to the path, so two runs over the same library agree.
     ranked.sort_by(|a, b| b.hit.score.total_cmp(&a.hit.score).then_with(|| a.hit.path.cmp(&b.hit.path)));
-    ranked.truncate(limit);
     Answer {
-        hits: ranked,
+        hits: fold_copies(ranked, limit),
         all_words: words.all_words,
     }
+}
+
+/// The rows of a ranked list with each copy folded into the row of the copy
+/// ranked above it, at most `limit` rows. The whole list is read before it
+/// is cut: a copy of the tenth row ranked thirtieth is still named there.
+fn fold_copies(ranked: Vec<Ranked>, limit: usize) -> Vec<Ranked> {
+    let mut rows: Vec<Ranked> = Vec::with_capacity(limit.min(ranked.len()));
+    for candidate in ranked {
+        let copy_of = candidate.hit.print.as_ref().and_then(|print| {
+            rows.iter().enumerate().find_map(|(at, row)| {
+                let likeness = row.hit.print.as_ref()?.likeness(print);
+                (likeness >= crate::copies::COPY).then_some((at, likeness))
+            })
+        });
+        match copy_of {
+            Some((at, likeness)) => {
+                let hit = candidate.hit;
+                rows[at].copies.push(Duplicate {
+                    path: hit.path,
+                    kind: hit.kind,
+                    title: hit.title,
+                    line: hit.line,
+                    page: hit.page,
+                    modified: hit.modified,
+                    likeness,
+                });
+            }
+            None if rows.len() < limit => rows.push(candidate),
+            None => {}
+        }
+    }
+    rows
 }
 
 /// Mark the rows the meaning alone found written in another alphabet than
@@ -281,6 +347,7 @@ mod tests {
             tags: Vec::new(),
             modified,
             score,
+            print: None,
         }
     }
 
@@ -417,6 +484,68 @@ mod tests {
 
         mark_across(&mut answer, "2026-10-12");
         assert!(across(&answer, "kettle"), "a query of no alphabet leaves the marks as they were");
+    }
+
+    /// A note with this text: copies of one text share it.
+    fn written(name: &str, text: &str) -> Hit {
+        let mut hit = old(name);
+        hit.print = crate::copies::Print::of_text(text);
+        hit
+    }
+
+    const KETTLE: &str = "Descale the kettle once a month: fill it with water and two spoons of citric acid, boil, \n        leave it for an hour, pour it out and boil clean water twice before making tea again.";
+    const LEASE: &str = "The warehouse lease runs three years from March; rent is paid quarterly in advance, and \n        either side may end it with six months of notice in writing.";
+
+    /// The note, its copy in another folder and the PDF made from it are one
+    /// row, shown by the copy ranked first and naming the other two; the
+    /// rows after it move up, and the limit counts rows.
+    #[test]
+    fn copies_of_one_text_are_one_row() {
+        let answer = fuse(
+            words(
+                &[
+                    (written("kettle", KETTLE), 1.0),
+                    (written("kettle-copy", KETTLE), 1.0),
+                    (written("lease", LEASE), 1.0),
+                ],
+                true,
+            ),
+            vec![
+                written("kettle", KETTLE),
+                written("kettle-copy", KETTLE),
+                written("kettle-pdf", &format!("{KETTLE} 1")),
+                written("lease", LEASE),
+                old("other"),
+            ],
+            NOW,
+            3,
+        );
+        assert_eq!(order(&answer), ["kettle", "lease", "other"]);
+        let copies: Vec<(&str, bool)> = answer.hits[0].copies.iter().map(|copy| (copy.title.as_str(), copy.likeness == 1.0)).collect();
+        assert_eq!(copies, [("kettle-copy", true), ("kettle-pdf", false)]);
+        assert!(answer.hits[1].copies.is_empty());
+    }
+
+    /// A copy ranked past the limit is still named in the row it belongs to.
+    #[test]
+    fn a_copy_past_the_limit_is_still_named() {
+        let answer = fuse(
+            Matched::default(),
+            vec![written("kettle", KETTLE), written("lease", LEASE), written("kettle-old", KETTLE)],
+            NOW,
+            2,
+        );
+        assert_eq!(order(&answer), ["kettle", "lease"]);
+        assert_eq!(answer.hits[0].copies.len(), 1);
+    }
+
+    /// Documents without a print - with no words to read - are no one's copy,
+    /// however alike their titles.
+    #[test]
+    fn a_document_without_a_print_is_its_own_row() {
+        let answer = fuse(Matched::default(), vec![old("scan-a"), old("scan-b")], NOW, 10);
+        assert_eq!(answer.hits.len(), 2);
+        assert!(answer.hits.iter().all(|ranked| ranked.copies.is_empty()));
     }
 
     #[test]

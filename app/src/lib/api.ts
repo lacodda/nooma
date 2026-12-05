@@ -56,6 +56,19 @@ export interface Place {
   share?: number
 }
 
+/** Another place the text of a row is in: a copy of its document. */
+export interface Duplicate {
+  path: string
+  kind: Hit['kind']
+  title: string
+  /** The line of the chunk found in it, where an editor opens it. */
+  line: number
+  page?: number
+  modified: number
+  /** How much of its text is the row's, from 0 to 1: one for the same text. */
+  likeness: number
+}
+
 /** A document in the one list: the chunk shown, the fused score, and where
  * each half put it. */
 export interface Ranked extends Hit {
@@ -63,6 +76,8 @@ export interface Ranked extends Hit {
   meaning: Place | null
   /** The meaning alone found it, written in another language than the query. */
   across: boolean
+  /** The other places the same text is in, folded into this row. */
+  copies: Duplicate[]
 }
 
 /** Why a row was found: the sentence that answered, and the fragment that

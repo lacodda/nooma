@@ -593,8 +593,8 @@ fn read_example(path: &Path) -> Result<String> {
     Ok(opened.document.chunks.iter().map(|chunk| chunk.text.as_str()).collect::<Vec<_>>().join("\n\n"))
 }
 
-/// One row of the list: what it is, which halves found it, where, and the
-/// passage that answered.
+/// One row of the list: what it is, which halves found it, where - and the
+/// other places the same text is in - and the passage that answered.
 fn print_ranked(ranked: &Ranked, all_words: bool) {
     let hit = &ranked.hit;
     let mut heading = hit.title.clone();
@@ -608,21 +608,30 @@ fn print_ranked(ranked: &Ranked, all_words: bool) {
         heading.push_str(&headings.join(" › "));
     }
     println!("{heading} ({})", found_by(ranked, all_words));
-    // A line is where an editor opens a note; a PDF is read by its pages; a
-    // Word document, a book or a picture is found in by the headings above.
     // Text OCR read is said to be, since its words may be misread.
-    let has_lines = DocKind::from_name(&hit.kind).is_some_and(DocKind::has_lines);
     let ocr = if hit.recognized { " · OCR" } else { "" };
-    match hit.page {
-        Some(page) => println!("  {} · p. {page}{ocr}", hit.path.display()),
-        None if has_lines => println!("  {}:{}{ocr}", hit.path.display(), hit.line),
-        None => println!("  {}{ocr}", hit.path.display()),
+    println!("  {}{ocr}", place(&hit.path, &hit.kind, hit.line, hit.page));
+    for copy in &ranked.copies {
+        let nearly = if copy.likeness < 1.0 { ", nearly the same" } else { "" };
+        println!("  also in {}{nearly}", place(&copy.path, &copy.kind, copy.line, copy.page));
     }
     let fragment = hit.fragment.split_whitespace().collect::<Vec<_>>().join(" ");
     if !fragment.is_empty() {
         println!("  {fragment}");
     }
     println!();
+}
+
+/// Where in a file a row is: a line is where an editor opens a note; a PDF is
+/// read by its pages; a Word document, a book or a picture is found in by the
+/// headings above.
+fn place(path: &Path, kind: &str, line: u32, page: Option<u32>) -> String {
+    let has_lines = DocKind::from_name(kind).is_some_and(DocKind::has_lines);
+    match page {
+        Some(page) => format!("{} · p. {page}", path.display()),
+        None if has_lines => format!("{}:{line}", path.display()),
+        None => path.display().to_string(),
+    }
 }
 
 /// Which halves found a document: `words`, `some words`, `meaning 0.84`, or

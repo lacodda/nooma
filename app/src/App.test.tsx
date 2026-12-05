@@ -50,6 +50,7 @@ const contracts: Ranked = {
   words: { rank: 1, score: 2, share: 1 },
   meaning: null,
   across: false,
+  copies: [],
 }
 const other: Ranked = {
   path: '/notes/other.txt',
@@ -65,6 +66,7 @@ const other: Ranked = {
   words: { rank: 2, score: 1, share: 1 },
   meaning: null,
   across: false,
+  copies: [],
 }
 const supply: Ranked = {
   path: '/notes/supply.md',
@@ -80,6 +82,7 @@ const supply: Ranked = {
   words: null,
   meaning: { rank: 1, score: 0.87 },
   across: false,
+  copies: [],
 }
 
 /** What the words alone answer. */
@@ -442,6 +445,32 @@ describe('App', () => {
     await typed('договор zeppelin')
     expect(await screen.findByText(/no document has every word - these have some/)).toBeTruthy()
     expect(screen.getByText('some words')).toBeTruthy()
+  })
+
+  it('shows copies of one text as one row, and names each place in the preview, opened where it is', async () => {
+    windowWide(true)
+    const copied: Ranked = {
+      ...contracts,
+      copies: [
+        { path: '/notes/backup/договоры.md', kind: 'markdown', title: 'Договоры', line: 5, modified: 1_700_000_000, likeness: 1 },
+        { path: '/notes/exports/договоры.pdf', kind: 'pdf', title: 'Договоры', line: 12, page: 2, modified: 1_700_000_000, likeness: 0.96 },
+      ],
+    }
+    answer(oneSource, ready, { ...whole, hits: [copied, other] }, { ...byWords, hits: [copied, other] })
+    render(<App />)
+    await typed('договор')
+    const row = (await screen.findByText('Договоры', { selector: 'li *' })).closest('li') as HTMLElement
+    const places = within(row).getByText('3 places')
+    expect(places.getAttribute('title')).toContain('/notes/exports/договоры.pdf')
+    expect(screen.getByRole('list', { name: 'Results' }).querySelectorAll('li')).toHaveLength(2)
+
+    const preview = await screen.findByRole('region', { name: 'Preview' })
+    await waitFor(() => expect(preview.querySelector('[data-elsewhere]')).not.toBeNull())
+    const elsewhere = preview.querySelector('[data-elsewhere]') as HTMLElement
+    expect(within(elsewhere).getByText('Also in')).toBeTruthy()
+    within(elsewhere).getByRole('button', { name: 'notes/backup/договоры.md' })
+    fireEvent.click(within(elsewhere).getByRole('button', { name: 'notes/exports/договоры.pdf · p. 2 · nearly the same' }))
+    expect(invoke).toHaveBeenCalledWith('open_document', { path: '/notes/exports/договоры.pdf', line: 12 })
   })
 
   it('answers with the words when there is no model, and offers it', async () => {

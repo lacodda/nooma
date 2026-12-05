@@ -12,6 +12,7 @@
 //! [`rigger`]: https://github.com/lacodda/rigger
 
 pub mod background;
+pub mod copies;
 pub mod document;
 pub mod docx;
 pub mod embed;
@@ -41,6 +42,7 @@ pub mod vectors;
 pub mod watch;
 pub mod why;
 
+pub use copies::Print;
 pub use error::{Error, Result};
 
 /// Where nooma keeps what it builds on this machine: the repository indexes,
@@ -57,7 +59,7 @@ pub fn data_dir() -> Result<std::path::PathBuf> {
 }
 pub use embed::{Embedder, Model, Role};
 pub use history::{CommitDoc, History};
-pub use hybrid::{Answer, Place, Ranked};
+pub use hybrid::{Answer, Duplicate, Place, Ranked};
 pub use incremental::Update;
 pub use index::{FileIndex, Import, RepoIndex, Revision, Symbol, SymbolKind};
 pub use lang::Language;

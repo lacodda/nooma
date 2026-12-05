@@ -15,6 +15,8 @@ Nothing in the preview acts. A link is drawn as a link and goes nowhere, and a p
 
 A row the meaning found, with no word of the query marked in it, shows the sentence that answered, marked in the list and in the passage alike - see [Why a row was found](/nooma/concepts/languages/#why-a-row-was-found). The list reads the note the way the preview does, on one line: a link by its name, a callout by its title, emphasis as emphasis, the pieces of a list or a table set apart by a dot, and none of the markdown's own typing.
 
+A row that stands for copies of one text - the note, its backup, the PDF printed from it - says so in the list, `3 places`, and the preview names the others under the path, **Also in**, each by its folder and name, `nearly the same` when its text is not the same to the word. A click opens that copy where its passage is. Which documents are copies is on [One text, one row](/nooma/concepts/hybrid/#one-text-one-row).
+
 At its narrowest the window is the list alone, and a row's fragment is the preview there is room for. Everything below works there as well, by its keys.
 
 ## Opening at the place

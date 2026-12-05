@@ -24,6 +24,9 @@
 //! expected document must be in the library: a misspelt path would otherwise
 //! count as a miss for every engine, and read as all of them being worse.
 //! `group` is free text; results are reported per group as well as overall.
+//!
+//! A row that holds copies of one text answers when any of its places is
+//! expected: the person sees the row and the places it names.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -194,7 +197,7 @@ impl<'a> Evaluation<'a> {
                 Some(finder) => finder.search(query, DEPTH)?.hits,
                 None => Vec::new(),
             };
-            Ok(hits.into_iter().map(|found| found.hit.path.to_string_lossy().into_owned()).collect())
+            Ok(hits.into_iter().map(|found| vec![found.hit.path.to_string_lossy().into_owned()]).collect())
         })
     }
 
@@ -225,7 +228,16 @@ impl<'a> Evaluation<'a> {
             let Some(finder) = &finder else { return Ok(Vec::new()) };
             let vector = embedder.embed(&[query], Role::Query)?.pop().unwrap_or_default();
             let answer = crate::hybrid::search(finder, Some((&index, &vector)), query, DEPTH)?;
-            Ok(answer.hits.into_iter().map(|ranked| ranked.hit.path.to_string_lossy().into_owned()).collect())
+            Ok(answer
+                .hits
+                .into_iter()
+                .map(|ranked| {
+                    std::iter::once(ranked.hit.path)
+                        .chain(ranked.copies.into_iter().map(|copy| copy.path))
+                        .map(|path| path.to_string_lossy().into_owned())
+                        .collect()
+                })
+                .collect())
         })
     }
 
@@ -259,23 +271,35 @@ impl<'a> Evaluation<'a> {
             } else {
                 index.search(&vector, DEPTH)?
             };
-            Ok(found.into_iter().map(|hit| hit.path.to_string_lossy().into_owned()).collect())
+            Ok(found.into_iter().map(|hit| vec![hit.path.to_string_lossy().into_owned()]).collect())
         })
     }
 
-    fn run(&self, engine: &str, mut ask: impl FnMut(&str) -> Result<Vec<String>>) -> Result<EngineReport> {
+    /// Ask every question and count where its answer landed. `ask` gives the
+    /// rows found, best first, each as the places it shows - the first the
+    /// one it is shown by, then its copies.
+    fn run(&self, engine: &str, mut ask: impl FnMut(&str) -> Result<Vec<Vec<String>>>) -> Result<EngineReport> {
         let mut outcomes = Vec::with_capacity(self.set.queries.len());
         let mut ranks = Vec::with_capacity(self.set.queries.len());
         let started = Instant::now();
         for (query, expected) in self.set.queries.iter().zip(&self.expected) {
             let found = ask(&query.query)?;
-            let rank = found.iter().take(DEPTH).position(|path| expected.contains(path)).map(|i| i + 1);
+            let rank = found
+                .iter()
+                .take(DEPTH)
+                .position(|places| places.iter().any(|path| expected.contains(path)))
+                .map(|i| i + 1);
             ranks.push(rank);
             outcomes.push(Outcome {
                 query: query.query.clone(),
                 group: query.group.clone(),
                 rank,
-                top: found.iter().take(3).map(|path| self.relative(path)).collect(),
+                top: found
+                    .iter()
+                    .take(3)
+                    .filter_map(|places| places.first())
+                    .map(|path| self.relative(path))
+                    .collect(),
             });
         }
         let elapsed = started.elapsed().as_secs_f64() * 1000.0;

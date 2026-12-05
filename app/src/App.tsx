@@ -499,6 +499,7 @@ export function App() {
                 onShown={onShown}
                 onQuote={() => void quote()}
                 copying={copying}
+                sources={status?.sources ?? []}
               />
             </SplitterPane>
           </Splitter>
@@ -853,6 +854,17 @@ function ResultRow({
         {hit.recognized === true && (
           <Badge variant="outline" title={t('results.ocrHint')} className={badge}>
             {t('results.ocr')}
+          </Badge>
+        )}
+        {/* Copies of this text, folded into the row: their places are in the
+          * hint, and in the preview. */}
+        {hit.copies.length > 0 && (
+          <Badge
+            variant="outline"
+            title={[t('results.copiesHint', { count: hit.copies.length + 1 }), hit.path, ...hit.copies.map((copy) => copy.path)].join('\n')}
+            className={badge}
+          >
+            {t('results.copies', { count: hit.copies.length + 1 })}
           </Badge>
         )}
         <span className="ml-auto flex shrink-0 items-center" aria-hidden>

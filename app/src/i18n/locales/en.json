@@ -21,6 +21,10 @@
     "acrossHint": "Found by meaning in another language than the query. The sentence closest to it is marked.",
     "ocr": "OCR",
     "ocrHint": "Read by OCR from a picture: a word here may be misread.",
+    "copies_one": "{{count}} place",
+    "copies_other": "{{count}} places",
+    "copiesHint_one": "The same text is in {{count}} place:",
+    "copiesHint_other": "The same text is in {{count}} places - one row for all of them:",
     "line": "line {{line}}",
     "page": "p. {{page}}",
     "nothing": "Nothing found",
@@ -142,6 +146,8 @@
     "copied": "Copied",
     "copyFailed": "Could not copy",
     "missing": "This document is no longer in the index. It is read again at the next update.",
-    "failed": "The preview failed: {{message}}"
+    "failed": "The preview failed: {{message}}",
+    "elsewhere": "Also in",
+    "nearly": "nearly the same"
   }
 }

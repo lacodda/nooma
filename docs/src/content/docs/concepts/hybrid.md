@@ -29,6 +29,26 @@ The chunk shown for a document is the one from the half that carried it: the wor
 
 The score of a row is the sum, freshness included. It orders one list; it is not comparable between two searches, and the window draws it as a bar against the first row rather than as a number.
 
+## One text, one row
+
+A note copied into another folder, a draft saved again under a new name, a PDF printed from a note, a chapter kept beside its book: one text in several files. Each answers a search as well as the next, so a list that tells them apart only by path shows the same text three times - and the two answers it pushed off the first ten are the ones you were looking for. Since v0.18.0, copies of one text are one row. The copy ranked first shows it, and the row names the others: the window with a badge - `3 places` - and the places under the path in the preview, each opening where its text is; `find` with a line `also in <place>` for each; `--json` with `copies`. Copies do not add up: three copies of a note rank as the note does, not three times as high.
+
+Whether two files are copies is a question about their text, not their bytes. A PDF printed from a note shares no byte with it, and a copy with a sentence changed has another hash. So every document is given a **print** when it is read: its words - lowercased, `ё` as `е`, without the markup - cut into overlapping runs of three, and of those runs a sketch of 256 bytes (MinHash: 128 hash functions, each keeping the least hash any run gives under it). Two prints estimate the share of runs their texts have in common, and documents sharing at least 85% of them are copies. Runs of three rather than words: two notes on one subject share most of their words and few runs, while a copy with a name changed in it keeps nearly all of them. A document with no words - a scan with no OCR to read it - is nobody's copy. The title is left out: copies are often renamed, and notes made from one template are named apart and say the same.
+
+The line is high on purpose: a row that hides a document which is not the same text costs a search more than one row too many. Measured on the private archive below - 1,293 documents, every one of their 835,278 pairs - and on copies made for the purpose:
+
+| Two documents | Share of runs in common |
+| --- | --- |
+| A note and its copy | 1.00 |
+| A note and the PDF printed from it | 0.96 |
+| One document copied between projects, their names changed in it | 0.94-0.98 |
+| A note and the version of it grown by a section | 0.83 |
+| Two variants of one set of drawings | 0.82 |
+| Notes made from one template, twenty words each | up to 0.80 |
+| A note with one paragraph of five rewritten | 0.67 |
+
+The first three are one row, the rest are rows of their own. In the archive nothing fell between 0.82 and 0.94, and the line is in that gap.
+
 ## No dial
 
 The balance between the words and the meaning is not a setting. A dial would hand the measurement to the person searching, who would have to find out by trying what the query sets below already say. The numbers - how fast a place stops counting, how much the words weigh against the meaning, how much a share of the question counts, how much freshness adds - were measured, and changing any of them is measured the same way.

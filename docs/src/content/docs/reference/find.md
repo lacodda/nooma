@@ -171,6 +171,8 @@ Prints one list, best first, one entry per document, at the place in it that ans
 
 **Markdown is read as a vault.** A heading ends one chunk and names the next; a code block is never split. From an Obsidian vault, frontmatter `tags`, `aliases` and `title`, inline `#tags` and `[[wikilinks]]` are fields of their own, so a note is found by what it is tagged with. A note is also found - more weakly - by the titles of the notes that link to it, and a note that many others link to ranks slightly higher. A link resolves within its own source, by file name or by the end of its path; a name two notes share resolves to neither. A note is linked without its `.md`, any other file with its extension, as Obsidian does: `![[manual.pdf]]` gives the PDF the linking note's title, `[[manual]]` does not.
 
+**One text is one entry.** A note copied into another folder, a draft saved again under a new name, a PDF printed from a note: the same text in several files answers as well in each, and would fill the list with itself. Documents that are copies of one text - most of their runs of three words the same, whatever their markup, case or format - are one entry, shown by the copy ranked first, with a line `also in <place>` for each other one, `nearly the same` when its text is not the same to the word. Copies do not add up: three copies of a note rank as the note does. How copies are told is on [One list from two halves](/nooma/concepts/hybrid/#one-text-one-row).
+
 **By meaning** comes from the vector index. When there is no model, or no vectors yet, the words answer alone and a line under the list says how to get the other half; when the vectors cover only part of the library - files changed since the last `nooma index` - the line says how many documents they do not cover yet. A document deleted since is never in the list.
 
 `find` brings the full-text index up to date first, like `nooma index`, because answering from a stale index costs a wrong answer and the update costs a look at each file's size and time. It does not compute vectors: that is indexing, and can take an hour, so it is `nooma index` that does it. `--no-refresh` answers from what is stored.
@@ -214,6 +216,7 @@ Each hit carries:
 | `words` | Where the words put it, or `null` when they did not find it: `rank` from 1, `score` - the full-text score, comparable only within one search - and `share`, how much of the question its chunk holds, from 0 to 1. |
 | `meaning` | Where the meaning put it, or `null`: `rank` and `score`, the cosine between the question and the chunk - 1 the same direction, 0 unrelated - which means the same from one search to the next. Both are compared without the language, when the model's was measured. |
 | `across` | Whether the meaning alone found it, written in another language than the query - told by the alphabet of most of its words. |
+| `copies` | The other places the same text is in, best ranked first; empty for most documents. Each with `path`, `kind`, `title`, `line` and `page` of the chunk found in it, `modified`, and `likeness` - how much of its text is the entry's, from 0 to 1: `1` for the same text. |
 
 ## `similar`
 
@@ -226,7 +229,7 @@ Finds the documents that say what a passage says: a paragraph from a letter, a p
 
 Only the half by meaning answers: a paragraph's words are not a query - every one of them would have to occur. The passage is read as a passage, the way the documents were, rather than as a question; the model reads its first 512 tokens, about a page. `similar` needs the model and the vectors, and says which is missing.
 
-`similar --json` prints `example`, the file as given or `-`; `hits`, as `find` prints them, each with only a `meaning` place and its `closest` sentence - and `across` when the document is in another language than the passage; and `meaning`, as in `find`. They are ranked as `find` ranks: by closeness, with a recently edited document a little ahead of an old one as close.
+`similar --json` prints `example`, the file as given or `-`; `hits`, as `find` prints them, each with only a `meaning` place and its `closest` sentence - and `across` when the document is in another language than the passage; and `meaning`, as in `find`. They are ranked as `find` ranks: by closeness, with a recently edited document a little ahead of an old one as close, and copies of one text one entry.
 
 ## Chunks
 

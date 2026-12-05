@@ -17,6 +17,7 @@ function row(changes: Partial<Ranked>): Ranked {
     words: null,
     meaning: { rank: 1, score: 0.8 },
     across: false,
+    copies: [],
     ...changes,
   }
 }

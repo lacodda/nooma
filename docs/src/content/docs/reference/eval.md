@@ -43,7 +43,7 @@ Questions worth writing are the ones search finds hard: a description of a note 
 
 ## What is measured
 
-Each question is asked of each engine, and the rank of the first expected document among the first ten results is recorded.
+Each question is asked of each engine, and the rank of the first expected document among the first ten results is recorded. In `<model> hybrid`, a row that holds copies of one text (see [One text, one row](/nooma/concepts/hybrid/#one-text-one-row)) answers when any of its places is expected: a person sees the row and the places it names.
 
 Every model is measured three times. `<model>` asks its vector index alone - a graph that finds the closest vectors without reading them all, and is approximate by construction. `<model> exact` compares the question with every vector instead; the two rows side by side are what the approximation costs on your questions - nothing, when they agree. See [Search by meaning](/nooma/concepts/meaning/#finding-the-closest-without-reading-all). `<model> hybrid` asks the way `find` does: the words and the model's vector index, ranked as one list - see [One list from two halves](/nooma/concepts/hybrid/). It is the row that says how well `find` answers.
 

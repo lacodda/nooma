@@ -63,6 +63,7 @@ use tantivy::schema::{IndexRecordOption, OwnedValue, Value};
 use tantivy::snippet::SnippetGenerator;
 use tantivy::{DocAddress, DocId, Index, IndexWriter, Score, SegmentReader, TantivyDocument, Term};
 
+use crate::copies::Print;
 use crate::document::{self, DocKind, Document};
 use crate::error::{Error, Result};
 use crate::fulltext::{self, Fields};
@@ -99,7 +100,10 @@ pub const SOURCES_FORMAT_VERSION: u32 = 1;
 /// 7: the line a chunk starts on is a fast field, so the chunks of one file
 /// are put in order without reading each of them - a preview shows a chunk
 /// among its neighbours.
-pub const FULLTEXT_FORMAT_VERSION: u32 = 7;
+///
+/// 8: every chunk carries its document's print, by which copies of one text
+/// are told for one row of an answer (see [`crate::copies`]).
+pub const FULLTEXT_FORMAT_VERSION: u32 = 8;
 
 /// The nooma that tried a file it could not read: a later one may read it,
 /// or tell it otherwise, so it tries it again.
@@ -511,6 +515,10 @@ pub struct Hit {
     pub modified: i64,
     /// How well it matched. Comparable within one search, not across two.
     pub score: f32,
+    /// The print of the document's text, by which a copy of it is told:
+    /// see [`crate::copies`]. Not part of what a hit says.
+    #[serde(skip)]
+    pub print: Option<Print>,
 }
 
 /// What the words of a query found.
@@ -1348,6 +1356,7 @@ impl Finder {
                     tags: all_text(&doc, fields.tags),
                     modified: modified_of(&doc, fields),
                     score,
+                    print: print_of(&doc, fields),
                 },
                 share,
             });
@@ -1387,6 +1396,7 @@ impl Finder {
                 tags: all_text(&doc, fields.tags),
                 modified: modified_of(&doc, fields),
                 score: 0.0,
+                print: print_of(&doc, fields),
             }));
         }
         Ok(out)
@@ -1619,6 +1629,10 @@ fn share_held(doc: &TantivyDocument, fields: &Fields, terms: &BTreeSet<String>) 
     terms.iter().filter(|term| held.contains(*term)).count() as f32 / terms.len() as f32
 }
 
+fn print_of(doc: &TantivyDocument, fields: &Fields) -> Option<Print> {
+    doc.get_first(fields.print).and_then(|value| value.as_bytes()).and_then(Print::from_bytes)
+}
+
 fn first_text(doc: &TantivyDocument, field: tantivy::schema::Field) -> String {
     doc.get_first(field).and_then(|v| v.as_str()).unwrap_or_default().to_string()
 }
@@ -1637,6 +1651,7 @@ fn opening(body: &str) -> String {
 }
 
 fn add_document(writer: &IndexWriter, fields: &Fields, key: &str, entry: &FileEntry, doc: &Document, backlink_titles: &[&str]) -> Result<usize> {
+    let print = Print::of(doc).map(|print| print.to_bytes());
     for chunk in &doc.chunks {
         let mut out = TantivyDocument::default();
         out.add_text(fields.path, key);
@@ -1667,6 +1682,9 @@ fn add_document(writer: &IndexWriter, fields: &Fields, key: &str, entry: &FileEn
             out.add_u64(fields.recognized, 1);
         }
         out.add_u64(fields.modified, entry.modified / 1_000_000_000);
+        if let Some(print) = &print {
+            out.add_bytes(fields.print, print);
+        }
         writer.add_document(out).map_err(Error::fulltext)?;
     }
     Ok(doc.chunks.len())

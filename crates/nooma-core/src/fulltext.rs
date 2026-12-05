@@ -97,6 +97,9 @@ pub struct Fields {
     pub recognized: Field,
     /// When the file was last modified, in seconds since the epoch.
     pub modified: Field,
+    /// The print of the document's text, the same on each of its chunks: see
+    /// [`crate::copies`]. Absent for a document with no words.
+    pub print: Field,
 }
 
 impl Fields {
@@ -126,6 +129,7 @@ impl Fields {
             page: builder.add_u64_field("page", STORED),
             recognized: builder.add_u64_field("recognized", STORED),
             modified: builder.add_u64_field("modified", STORED),
+            print: builder.add_bytes_field("print", STORED),
         };
         (builder.build(), fields)
     }
@@ -148,6 +152,7 @@ impl Fields {
             page: get("page")?,
             recognized: get("recognized")?,
             modified: get("modified")?,
+            print: get("print")?,
         })
     }
 
