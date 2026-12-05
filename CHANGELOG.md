@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.18.0] - 2026-12-05
+
+### Features
+- Show copies of one text as one row
+- Say when a list is only the nearest in meaning
+
+### Breaking Changes
+
+FULLTEXT_FORMAT_VERSION is 8, and the full-text index
+is built again from the files by the next update. Vectors are kept.
+`Ranked` has a new field, `copies`, and `Hit` a new one, `print`.
+
 ## [0.17.0] - 2026-11-25
 
 ### Build

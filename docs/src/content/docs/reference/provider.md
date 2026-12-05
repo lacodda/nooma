@@ -11,13 +11,13 @@ Nothing here opens a network connection. The crate is the one the [offline test]
 
 ```toml
 [dependencies]
-nooma-core = { git = "https://github.com/lacodda/nooma", tag = "v0.17.0" }
+nooma-core = { git = "https://github.com/lacodda/nooma", tag = "v0.18.0" }
 ```
 
 That is the half by words alone: no inference runtime, no C++ library, a build of a couple of minutes. The half by meaning is the `semantic` feature:
 
 ```toml
-nooma-core = { git = "https://github.com/lacodda/nooma", tag = "v0.17.0", features = ["semantic"] }
+nooma-core = { git = "https://github.com/lacodda/nooma", tag = "v0.18.0", features = ["semantic"] }
 ```
 
 ## The question: `FullText`
