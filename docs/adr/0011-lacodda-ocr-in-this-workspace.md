@@ -26,4 +26,4 @@ Its API gives words with their rectangles, in the picture's own pixels, for what
 - A repository of its own would need its own mark, documentation site and CI for some twelve hundred lines; this one has all three. If the crate ever outgrows nooma, moving it is a new trusted publisher on crates.io, not a change for its users.
 - How the choices were measured is on nooma's site ([Pictures and scans](https://lacodda.github.io/nooma/concepts/pictures/)), and ADR 0012 records them.
 - Its tests need the recognizers for English, Russian and Spanish installed; CI installs them on the Windows runner.
-- The first publication to crates.io is made by hand, as every first one in the line is: a trusted publisher cannot be attached to a crate that does not exist. Until then nitid takes it by path or from git.
+- The first publication to crates.io is made by hand, as every first one in the line is: a trusted publisher cannot be attached to a crate that does not exist. Until then nitid takes it by path or from git. It was made on 2026-12-25; every version after it is put out by `publish.yml`, with the first nooma release that carries it.

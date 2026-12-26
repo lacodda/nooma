@@ -1,0 +1,106 @@
+name: Publish
+
+# lacodda-ocr to crates.io, and nothing else: the program and its libraries -
+# nooma, nooma-core, nooma-fetch - are not published. The crate has a version
+# of its own (docs/adr/0011-lacodda-ocr-in-this-workspace.md), so most tags
+# find it on crates.io already, and the run says so and passes.
+#
+# Triggered by the tag push directly (not the release event): releases here
+# are created by release.yml with GITHUB_TOKEN, and such events do not start
+# other workflows.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to publish (vX.Y.Z)
+        required: true
+
+permissions: {}
+
+jobs:
+  # A tag whose release failed to build or to install reaches no registry: a
+  # version on crates.io cannot be taken back.
+  release:
+    name: Wait for the release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 90
+    steps:
+      - name: Wait for release.yml on the tag's commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          sha=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          started=$(date +%s)
+          # The newest runs of release.yml, picked here by their commit: the
+          # API's own filter by commit (`--commit`) can answer nothing for a
+          # commit pushed minutes ago.
+          while :; do
+            run=$(gh run list --workflow release.yml --limit 20 --json headSha,status,conclusion,url \
+              | jq -r --arg sha "$sha" '[.[] | select(.headSha == $sha)][0] // {} | "\(.status // "none") \(.conclusion // "none") \(.url // "-")"')
+            read -r status conclusion url <<< "$run"
+            case "$status/$conclusion" in
+              completed/success) echo "release.yml put $TAG out: $url"; exit 0 ;;
+              completed/*) echo "release.yml ended '$conclusion' for $TAG: $url" >&2; exit 1 ;;
+              none/*)
+                if [ $(( $(date +%s) - started )) -gt 600 ]; then
+                  echo "release.yml has not started for $TAG in ten minutes" >&2
+                  exit 1
+                fi
+                ;;
+            esac
+            sleep 30
+          done
+
+  crates-io:
+    needs: release
+    # `cargo publish` builds the package before it uploads it, and the crate
+    # is Windows' OCR: elsewhere it builds to a reader that says there is
+    # none, and the build would prove nothing.
+    runs-on: windows-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      # A version can be published once: one already there is left alone, so a
+      # nooma release that did not move the crate, or a run repeated, is green.
+      # Only a 404 means the version is new; any other answer is crates.io
+      # having trouble, not a reason to publish.
+      - name: Look for this version on crates.io
+        id: version
+        shell: bash
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "lacodda-ocr") | .version' | tr -d '\r')
+          test -n "$version" || { echo "there is no lacodda-ocr in this tree" >&2; exit 1; }
+          code=$(curl -s --retry 3 -o /dev/null -w '%{http_code}' -H 'user-agent: nooma-ci' \
+            "https://crates.io/api/v1/crates/lacodda-ocr/$version" || true)
+          case "$code" in
+            200) echo "::notice::lacodda-ocr $version is already on crates.io - nothing to publish" ;;
+            404) echo "lacodda-ocr $version is not on crates.io yet"; echo "new=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "crates.io answered $code for lacodda-ocr $version" >&2; exit 1 ;;
+          esac
+      # No token is kept anywhere: crates.io trusts this file by its name -
+      # repository lacodda/nooma, workflow publish.yml, no environment - and
+      # hands out one that lives for minutes. Renaming the file breaks that,
+      # with a message about an invalid token.
+      - name: Get a crates.io token (OIDC trusted publishing)
+        if: steps.version.outputs.new == 'true'
+        uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - name: Publish
+        if: steps.version.outputs.new == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --package lacodda-ocr

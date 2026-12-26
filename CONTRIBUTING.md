@@ -2,14 +2,15 @@
 
 ## Layout
 
-The repository is a cargo workspace of four crates:
+The repository is a cargo workspace of five crates:
 
 - **`crates/nooma-core`** — the indexing library: repositories, the document library, the model catalogue, the vector store and its index, and the evaluation. No UI, no window, no network path. This is where the work is. Its `semantic` feature adds everything about vectors - the model runner (ONNX Runtime, linked statically), the store and the graph searched over it (`usearch`, C++ built from source); it is off by default, so a consumer that only reads repositories builds and links neither.
 - **`crates/nooma-fetch`** — fetches an embedding model, pinned by commit and hash. The one crate in the workspace that opens a connection; a test (`crates/nooma-core/tests/offline.rs`) holds `nooma-core` to having no HTTP client or TLS among its dependencies at all.
+- **`crates/lacodda-ocr`** — text in pictures and in scanned PDF pages, read by the OCR Windows ships with. Other products of the line take it from [crates.io](https://crates.io/crates/lacodda-ocr).
 - **`crates/nooma`** — the command-line binary.
 - **`app/src-tauri`** — the window, `nooma-app`: a Tauri 2 shell around the same library. Its frontend is `app/`, React on the line's design system, [dowel](https://github.com/lacodda/dowel).
 
-They share one version. `nooma-core` is not versioned apart from the product it belongs to.
+They share one version, and `nooma-core` is not versioned apart from the product it belongs to. The exception is `lacodda-ocr`, whose version is its own ([ADR 0011](docs/adr/0011-lacodda-ocr-in-this-workspace.md)).
 
 ## Building
 
@@ -120,6 +121,8 @@ Architecture decisions are recorded in [`docs/adr/`](docs/adr/).
 ## Releasing
 
 A release is the end of a stage, and [furca](https://github.com/lacodda/furca)'s release engine runs it from [`release.toml`](release.toml): `furca release plan` says what the next release is and what stands in its way, and `furca release run` carries it out - bump, changelog, the format check, commit, push, green CI, tag - then checks the release page and installs the release here, proven by its hash. The notes of every release end with [`.github/release-notes.md`](.github/release-notes.md), a checklist ticked on the release page once the release has reached a machine the way a user gets it and has been run by hand.
+
+`lacodda-ocr` is the one crate here that goes to crates.io. Its version moves when its API does, or when it reads the same picture differently - by hand, in the commit that makes the change: `version` in `crates/lacodda-ocr/Cargo.toml`, the `lacodda-ocr` line under `[workspace.dependencies]` in the root manifest, and `Cargo.lock`. The next nooma tag then publishes it: the `Publish` workflow waits for the release to go out, asks crates.io whether it has the version, and passes without publishing when it does. It signs in by trusted publishing, so there is no token to keep, and crates.io takes the crate from nowhere else. `gh workflow run publish.yml -f tag=vX.Y.Z` repeats it for a tag that is already out.
 
 ## Dependencies
 

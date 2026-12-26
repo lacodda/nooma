@@ -25,8 +25,10 @@ commands = [
 provider = "github"
 workflow = "ci.yml"
 # What the tag starts: the program and the window built on three systems, the
-# release page, and the installers run against it. Nothing goes to a registry
-# yet - the crate names are not claimed.
+# release page, and the installers run against it. nooma itself goes to no
+# registry, so no package is listed here. crates/lacodda-ocr does, at a version
+# of its own: the tag starts publish.yml as well, which puts the crate on
+# crates.io when its version is new there.
 publish = "release.yml"
 
 # The files the tag's release page has to carry: the archives the installers
