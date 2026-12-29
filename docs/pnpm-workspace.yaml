@@ -2,6 +2,12 @@ allowBuilds:
   esbuild: true
   sharp: true
 
+# svgo still asks for the lines before the fixed ones. It runs while the site is
+# built, over this repository's own pictures; the overrides go when it catches up.
+overrides:
+  css-what: ^8.1.0
+  domutils: ^4.1.0
+
 # Before a script runs, pnpm holds node_modules to the lockfile and installs
 # what has fallen behind it: a gate run against older packages than the lock
 # names passes for something other than what ships.
