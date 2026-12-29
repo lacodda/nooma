@@ -51,7 +51,7 @@ export interface LineMark {
 export interface MarkedLinesProps {
   /** The whole text. Lines are split on `\n`, and every mark's offsets count into this string. */
   text: string
-  /** Spans of characters to mark, as offsets into `text`. Give them in order of `start` and do not overlap them. */
+  /** Spans of characters to mark, as offsets into `text`, in order of `start`. Where two overlap, the first keeps the letters they share. */
   marks?: readonly Mark[]
   /** Whole lines to mark, by zero-based index. A line mark paints the full width of the line. */
   lineMarks?: readonly LineMark[]
@@ -59,18 +59,24 @@ export interface MarkedLinesProps {
   ghost?: boolean
 }
 
-/** One line cut into runs, each run under at most one mark. */
+/** One line cut into runs, each run under at most one mark.
+ *
+ * Every mark of the text is offered to every line, and one that does not touch
+ * this line comes out empty when it is cut to it. `at` is how far the line has
+ * been drawn, and no mark starts before it: two marks that overlapped used to
+ * draw the letters they shared twice, and every word after them slid off the
+ * one the caret was on. */
 function runs(line: string, offset: number, marks: readonly Mark[]): ReactNode[] {
   const out: ReactNode[] = []
   let at = 0
   for (const mark of marks) {
-    const start = Math.max(mark.start - offset, 0)
+    const start = Math.max(mark.start - offset, at)
     const end = Math.min(mark.end - offset, line.length)
-    if (end <= at || start >= line.length) continue
-    if (start > at) out.push(line.slice(at, start))
+    if (start >= end) continue
     out.push(
+      line.slice(at, start),
       <mark
-        key={offset + start}
+        key={start}
         // `<mark>` for the semantics; the browser's yellow is dropped so the
         // caller's class is the colour, in whichever tone the mark means.
         className={cn('rounded-sm bg-transparent text-inherit', mark.className)}
@@ -81,13 +87,13 @@ function runs(line: string, offset: number, marks: readonly Mark[]): ReactNode[]
     )
     at = end
   }
-  if (at < line.length) out.push(line.slice(at))
+  out.push(line.slice(at))
   return out
 }
 
 /** The marked-up text, line by line. The layer both the readable and the
  * typeable form are made of. */
-export function MarkedLines({ text, marks = [], lineMarks = [], ghost = false }: MarkedLinesProps) {
+export function MarkedLines({ text, marks = [], lineMarks, ghost = false }: MarkedLinesProps) {
   // Each line with where it starts in the text, so a mark given as an offset
   // into the whole can be cut to the line it falls on.
   const lines = useMemo(() => {
@@ -99,35 +105,26 @@ export function MarkedLines({ text, marks = [], lineMarks = [], ghost = false }:
     }
     return out
   }, [text])
-  const byLine = useMemo(() => {
-    const map = new Map<number, string | undefined>()
-    for (const mark of lineMarks) map.set(mark.line, mark.className)
-    return map
-  }, [lineMarks])
+  const byLine = useMemo(() => new Map(lineMarks?.map((mark) => [mark.line, mark.className])), [lineMarks])
 
   return (
     <>
-      {lines.map(({ line, start }, index) => {
-        // Only the marks that touch this line, in order; a text has few marks
-        // and few lines, so a filter per line is cheaper than an index.
-        const own = marks.filter((mark) => mark.end > start && mark.start < start + line.length)
-        return (
-          <div
-            key={index}
-            data-line={index}
-            className={cn(
-              'min-h-[1lh] whitespace-pre-wrap [overflow-wrap:anywhere]',
-              ghost && 'text-transparent',
-              byLine.get(index),
-            )}
-          >
-            {/* A blank line still needs its height, and a trailing line needs
-                a character to exist at all. */}
-            {line === '' ? ' ' : runs(line, start, own)}
-            {index === lines.length - 1 && ' '}
-          </div>
-        )
-      })}
+      {lines.map(({ line, start }, index) => (
+        <div
+          key={index}
+          data-line={index}
+          className={cn(
+            'min-h-[1lh] whitespace-pre-wrap [overflow-wrap:anywhere]',
+            ghost && 'text-transparent',
+            byLine.get(index),
+          )}
+        >
+          {/* A blank line still needs its height, and a trailing line needs
+              a character to exist at all. */}
+          {line === '' ? ' ' : runs(line, start, marks)}
+          {index === lines.length - 1 && ' '}
+        </div>
+      ))}
     </>
   )
 }
@@ -153,7 +150,7 @@ export interface MarkedTextareaProps
   value: string
   /** The new value, not the event: the event is the textarea's business. */
   onChange: (value: string) => void
-  /** Spans of characters to mark, as offsets into `value`. Give them in order of `start` and do not overlap them. */
+  /** Spans of characters to mark, as offsets into `value`, in order of `start`. Where two overlap, the first keeps the letters they share. */
   marks?: readonly Mark[]
   /** Whole lines to mark, by zero-based index. */
   lineMarks?: readonly LineMark[]

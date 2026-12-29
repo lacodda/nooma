@@ -59,6 +59,10 @@ export const buttonVariants = cva(
     // are scoped away from it - so the pointer still reaches the button (and
     // its `title`) without the button lighting up to say "press me".
     'data-disabled:cursor-not-allowed data-disabled:opacity-50',
+    // A button that is a switch - `aria-pressed` - is dressed by the product,
+    // which picks the variant for on and for off. A contrast theme drops the
+    // fill both tell the two apart by, so there "on" is the system's selection.
+    'aria-pressed:forced-selected',
     '[&_svg]:shrink-0',
   ],
   {

@@ -191,7 +191,14 @@ export function DrawerPopup({
             initialFocus={() => openingFocus(portal.current)}
             {...props}
           >
-            <LayerProvider above="modal" mount={portal}>{children}</LayerProvider>
+            {/* The content, by Base UI's name for it: a press that starts on it
+              * with a mouse belongs to the words and the controls, not to a
+              * swipe, so selecting a line of text no longer drags the drawer
+              * shut. A finger still swipes it. `contents`, so the panel lays the
+              * header, the body and the actions out itself, as before. */}
+            <Base.Content className="contents">
+              <LayerProvider above="modal" mount={portal}>{children}</LayerProvider>
+            </Base.Content>
           </Base.Popup>
         </Base.Viewport>
       </div>
