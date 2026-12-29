@@ -49,7 +49,7 @@ cargo test && cargo test --features prose
 cd app && pnpm lint && pnpm build
 ```
 
-The third line is the core built on its own, without the model runner - the build a repository reader links, and one nothing else compiles. There is no release build in the gate: with ONNX Runtime linked statically under LTO it takes longer than everything else together, and a gate that slow stops being run. CI builds the whole workspace in release on every push, on all three systems, and a version is tagged only once that is green.
+The third line is the core built on its own, without the model runner - the build a repository reader links, and one nothing else compiles. There is no release build in the gate: with ONNX Runtime linked statically under LTO it takes longer than everything else together, and a gate that slow stops being run. CI makes it once a day and on a release commit - one whose version has no tag yet - on all three systems, and a version is tagged only once that is green. An ordinary push is checked on Windows and Linux; the tests that read by the recognizers of Windows run beside them when something they depend on has changed, and with the daily run in any case. `gh workflow run ci.yml` asks for the whole of it on a branch.
 
 Requires Rust 1.95 or newer. That number is a promise to anyone building from source, not a note about the maintainer's machine: the `msrv` job in CI builds on exactly the version the manifest declares, so raising a toolchain does not quietly raise the floor.
 
