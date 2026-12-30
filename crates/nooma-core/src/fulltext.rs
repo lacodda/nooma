@@ -118,8 +118,8 @@ impl Fields {
         // holds is counted over all of them.
         let stored = indexed.set_stored();
         let fields = Self {
-            path: builder.add_text_field("path", STRING | STORED),
-            kind: builder.add_text_field("kind", STRING | STORED),
+            path: builder.add_text_field("path", STRING | STORED | FAST),
+            kind: builder.add_text_field("kind", STRING | STORED | FAST),
             title: builder.add_text_field("title", stored.clone()),
             aliases: builder.add_text_field("aliases", stored.clone()),
             headings: builder.add_text_field("headings", stored.clone()),
@@ -132,7 +132,7 @@ impl Fields {
             line: builder.add_u64_field("line", STORED | INDEXED | FAST),
             page: builder.add_u64_field("page", STORED),
             recognized: builder.add_u64_field("recognized", STORED),
-            modified: builder.add_u64_field("modified", STORED),
+            modified: builder.add_u64_field("modified", STORED | FAST),
             print: builder.add_bytes_field("print", STORED),
         };
         (builder.build(), fields)

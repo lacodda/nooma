@@ -48,27 +48,29 @@
 //! it lacks ([`Library::health`]), not only in the report of the update that
 //! met it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use tantivy::collector::{DocSetCollector, TopDocs};
-use tantivy::query::{Query, TermQuery};
+use tantivy::columnar::StrColumn;
+use tantivy::query::{BooleanQuery, ConstScoreQuery, Occur, Query, TermQuery, TermSetQuery};
 use tantivy::schema::{IndexRecordOption, OwnedValue, Value};
 use tantivy::snippet::SnippetGenerator;
 use tantivy::{DocAddress, DocId, Index, IndexWriter, Score, SegmentReader, TantivyDocument, Term};
 
-use crate::asked::Asked;
+use crate::asked::{self, Asked};
 use crate::copies::Print;
 use crate::document::{self, DocKind, Document};
 use crate::error::{Error, Result};
 use crate::fulltext::{self, Fields};
 use crate::names;
+use crate::question::{self, Question};
 use crate::reading::{self, Unread, Why};
 
 /// The format of `sources.json`.
@@ -107,7 +109,10 @@ pub const SOURCES_FORMAT_VERSION: u32 = 1;
 /// are told for one row of an answer (see [`crate::copies`]).
 ///
 /// 9: a chunk is indexed by its names too - `APP_MAX_BATCH_DAYS`,
-/// `bluebell-mini-5` - each one whole beside the words it is cut into.
+/// `bluebell-mini-5` - each one whole beside the words it is cut into; and
+/// what a file is, where, and when it was changed are fast fields, so a
+/// search is narrowed by them, and the last changed files are named, without
+/// reading a chunk.
 pub const FULLTEXT_FORMAT_VERSION: u32 = 9;
 
 /// The nooma that tried a file it could not read: a later one may read it,
@@ -1143,10 +1148,13 @@ impl Library {
     /// says it is that weaker one. An empty result for a four-word query where
     /// three words match is the answer a person takes for "search is broken".
     ///
+    /// A query may narrow the documents, by what they are, when they were
+    /// changed and where they lie: see [`crate::question`].
+    ///
     /// One hit per document, at its best chunk.
     pub fn search(&self, query: &str, limit: usize) -> Result<Matched> {
         match self.finder()? {
-            Some(finder) => finder.search(query, limit),
+            Some(finder) => finder.search(&Question::read(query), limit),
             None => Ok(Matched::default()),
         }
     }
@@ -1167,7 +1175,11 @@ impl Library {
         }
         let (index, fields) = self.open_index()?;
         let reader = index.reader().map_err(Error::fulltext)?;
-        Ok(Some(Finder { fields, reader }))
+        Ok(Some(Finder {
+            fields,
+            reader,
+            listed: Mutex::new(None),
+        }))
     }
 }
 
@@ -1260,6 +1272,66 @@ impl Library {
 pub struct Finder {
     fields: Fields,
     reader: tantivy::IndexReader,
+    listed: Mutex<Option<Listing>>,
+}
+
+/// The documents of an index as it was last seen.
+#[derive(Debug)]
+struct Listing {
+    /// Which state of the index they are of.
+    generation: u64,
+    documents: Arc<Vec<Listed>>,
+}
+
+/// A document, as what narrows a search sees it.
+#[derive(Debug)]
+struct Listed {
+    path: String,
+    /// The path as a `path:` is compared with it.
+    key: String,
+    kind: Option<DocKind>,
+    /// When its file was last changed, in seconds since the epoch.
+    modified: i64,
+}
+
+/// The documents a question is asked of.
+#[derive(Debug, Default)]
+struct Among {
+    /// Only these, when the question names what they must be.
+    only: Option<HashSet<String>>,
+    /// Never these: they say what it refuses.
+    never: HashSet<String>,
+}
+
+impl Among {
+    /// Whether every document is asked.
+    fn all(&self) -> bool {
+        self.only.is_none() && self.never.is_empty()
+    }
+
+    /// Whether this document is.
+    fn holds(&self, path: &str) -> bool {
+        self.only.as_ref().is_none_or(|only| only.contains(path)) && !self.never.contains(path)
+    }
+
+    /// The same query, asked of these documents alone.
+    fn narrow(&self, fields: &Fields, query: Box<dyn Query>) -> Box<dyn Query> {
+        if self.all() {
+            return query;
+        }
+        let these = |paths: &HashSet<String>| {
+            let terms = paths.iter().map(|path| Term::from_field_text(fields.path, path));
+            Box::new(TermSetQuery::new(terms)) as Box<dyn Query>
+        };
+        let mut clauses = vec![(Occur::Must, query)];
+        if let Some(only) = &self.only {
+            clauses.push((Occur::Must, Box::new(ConstScoreQuery::new(these(only), 0.0))));
+        }
+        if !self.never.is_empty() {
+            clauses.push((Occur::MustNot, these(&self.never)));
+        }
+        Box::new(BooleanQuery::new(clauses))
+    }
 }
 
 impl std::fmt::Debug for Finder {
@@ -1270,8 +1342,8 @@ impl std::fmt::Debug for Finder {
 
 impl Finder {
     /// See [`Library::search`].
-    pub fn search(&self, query: &str, limit: usize) -> Result<Matched> {
-        if query.trim().is_empty() || limit == 0 {
+    pub fn search(&self, question: &Question, limit: usize) -> Result<Matched> {
+        if limit == 0 {
             return Ok(Matched::default());
         }
         // A commit by another process is picked up now rather than when the
@@ -1281,17 +1353,126 @@ impl Finder {
         let searcher = self.reader.searcher();
         let fields = &self.fields;
 
-        let Some(asked) = Asked::read(&searcher, fields, query)? else {
+        let Some(asked) = Asked::read(&searcher, fields, question)? else {
             return Ok(Matched::default());
         };
-        let hits = self.collect(&searcher, fields, &*asked.all, limit, None)?;
+        let among = self.among(&searcher, question)?;
+        let hits = self.collect(&searcher, fields, &*among.narrow(fields, asked.all.box_clone()), limit, None)?;
         if !hits.is_empty() {
             return Ok(Matched { hits, all_words: true });
         }
         Ok(Matched {
-            hits: self.collect(&searcher, fields, &*asked.any, limit, Some(&asked))?,
+            hits: self.collect(&searcher, fields, &*among.narrow(fields, asked.any.box_clone()), limit, Some(&asked))?,
             all_words: false,
         })
+    }
+
+    /// The documents changed last, the latest first, among those a question
+    /// asks for: what there is to show before a word is typed.
+    pub fn recent(&self, question: &Question, limit: usize) -> Result<Vec<Hit>> {
+        self.reader.reload().map_err(Error::fulltext)?;
+        let searcher = self.reader.searcher();
+        let among = self.among(&searcher, question)?;
+        let listed = self.listed(&searcher)?;
+        let mut found: Vec<&Listed> = listed.iter().filter(|document| among.holds(&document.path)).collect();
+        // Files copied together share a second: the path settles those, so
+        // two looks at one library agree.
+        found.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.path.cmp(&b.path)));
+        found.truncate(limit);
+        let at: Vec<(PathBuf, u32)> = found.iter().map(|document| (PathBuf::from(&document.path), 1)).collect();
+        let mut hits: Vec<Hit> = self.chunks(&at)?.into_iter().flatten().collect();
+        // The row is the document, not a place in it: which section of it
+        // was changed is not known, so none is named.
+        hits.iter_mut().for_each(|hit| hit.headings.clear());
+        Ok(hits)
+    }
+
+    /// Which documents a question is asked of, as the index stands now.
+    #[cfg(feature = "semantic")]
+    pub(crate) fn kept_by(&self, question: &Question) -> Result<impl Fn(&Path) -> bool + use<>> {
+        self.reader.reload().map_err(Error::fulltext)?;
+        let among = self.among(&self.reader.searcher(), question)?;
+        Ok(move |path: &Path| among.all() || among.holds(&path.to_string_lossy()))
+    }
+
+    fn among(&self, searcher: &tantivy::Searcher, question: &Question) -> Result<Among> {
+        let mut among = Among::default();
+        if !question.operators.is_empty() {
+            let listed = self.listed(searcher)?;
+            let asked = listed
+                .iter()
+                .filter(|document| question.admits(document.kind, document.modified, &document.key))
+                .map(|document| document.path.clone());
+            among.only = Some(asked.collect());
+        }
+        // A document that says what is refused in one chunk is left out by
+        // every other.
+        if let Some(refused) = asked::refused(&self.fields, question) {
+            among.never = self.documents_of(searcher, &*refused)?;
+        }
+        Ok(among)
+    }
+
+    /// The paths of the documents that have a chunk a query finds, without
+    /// reading the chunks.
+    fn documents_of(&self, searcher: &tantivy::Searcher, query: &dyn Query) -> Result<HashSet<String>> {
+        let mut chunks: Vec<DocAddress> = searcher.search(query, &DocSetCollector).map_err(Error::fulltext)?.into_iter().collect();
+        chunks.sort_unstable();
+        let mut found = HashSet::new();
+        for in_segment in chunks.chunk_by(|a, b| a.segment_ord == b.segment_ord) {
+            let paths = text_column(searcher.segment_reader(in_segment[0].segment_ord), "path")?;
+            let ords: BTreeSet<u64> = in_segment.iter().filter_map(|chunk| paths.ords().first(chunk.doc_id)).collect();
+            for ord in ords {
+                found.insert(text_at(&paths, ord)?);
+            }
+        }
+        Ok(found)
+    }
+
+    /// Every document of the index, read once for each state of it.
+    fn listed(&self, searcher: &tantivy::Searcher) -> Result<Arc<Vec<Listed>>> {
+        let generation = searcher.generation().generation_id();
+        let mut kept = self.listed.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(listing) = kept.as_ref().filter(|listing| listing.generation == generation) {
+            return Ok(Arc::clone(&listing.documents));
+        }
+        let mut listed = Vec::new();
+        // The chunks of one document may lie in several segments: several
+        // threads write them.
+        let mut named = HashSet::new();
+        for segment in searcher.segment_readers() {
+            if segment.num_docs() == 0 {
+                continue;
+            }
+            let paths = text_column(segment, "path")?;
+            let kinds = text_column(segment, "kind")?;
+            let modified = segment.fast_fields().u64("modified").map_err(Error::fulltext)?;
+            // Every chunk of a document says the same of it: one is read.
+            let mut seen = BTreeSet::new();
+            for doc in segment.doc_ids_alive() {
+                let Some(ord) = paths.ords().first(doc) else { continue };
+                if !seen.insert(ord) {
+                    continue;
+                }
+                let path = text_at(&paths, ord)?;
+                if !named.insert(path.clone()) {
+                    continue;
+                }
+                let kind = kinds.ords().first(doc).map(|ord| text_at(&kinds, ord)).transpose()?;
+                listed.push(Listed {
+                    key: question::path_key(&path),
+                    path,
+                    kind: kind.as_deref().and_then(DocKind::from_name),
+                    modified: modified.first(doc).and_then(|n| i64::try_from(n).ok()).unwrap_or(0),
+                });
+            }
+        }
+        let documents = Arc::new(listed);
+        *kept = Some(Listing {
+            generation,
+            documents: Arc::clone(&documents),
+        });
+        Ok(documents)
     }
 
     /// The best chunk of each of the first `limit` documents. `asked`, when
@@ -1430,7 +1611,7 @@ impl Finder {
         let Some(at) = place_of(&chunks, line) else { return Ok(None) };
         let first = at.saturating_sub(before);
         let last = at.saturating_add(after).min(chunks.len() - 1);
-        let asked = query.map(|query| Asked::read(&searcher, fields, query)).transpose()?.flatten();
+        let asked = query.map(|query| Asked::read(&searcher, fields, &Question::read(query))).transpose()?.flatten();
         let terms = asked.map(|asked| asked.telling).unwrap_or_default();
         let mut passages = Vec::with_capacity(last - first + 1);
         let mut named = None;
@@ -1483,6 +1664,22 @@ impl Finder {
         out.sort_unstable();
         Ok(out)
     }
+}
+
+/// A fast field of text in one segment.
+fn text_column(segment: &SegmentReader, field: &str) -> Result<StrColumn> {
+    segment
+        .fast_fields()
+        .str(field)
+        .map_err(Error::fulltext)?
+        .ok_or_else(|| Error::fulltext(tantivy::TantivyError::SchemaError(format!("the index keeps no column of {field}"))))
+}
+
+/// The text a fast field knows by this number.
+fn text_at(column: &StrColumn, ord: u64) -> Result<String> {
+    let mut text = String::new();
+    column.ord_to_str(ord, &mut text).map_err(|e| Error::fulltext(e.into()))?;
+    Ok(text)
 }
 
 /// Which of a file's chunks, in order, holds a line: the one starting at it,

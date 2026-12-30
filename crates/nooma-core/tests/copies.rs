@@ -73,7 +73,7 @@ fn name(fixture: &Fixture, path: &Path) -> String {
 fn a_note_its_copy_and_its_pdf_are_one_row() {
     let fixture = fixture();
     let finder = fixture.library.finder().unwrap().unwrap();
-    let answer = hybrid::words(&finder, "warranty receipt serial number", 10).unwrap();
+    let answer = hybrid::words(&finder, &nooma_core::Question::read("warranty receipt serial number"), 10).unwrap();
 
     let rows: Vec<(String, Vec<String>)> = answer
         .hits
@@ -117,7 +117,7 @@ Limescale is never covered; citric acid every month, vinegar never.
     std::fs::write(fixture.folder.join("backup/handbook.md"), rewritten).unwrap();
     fixture.library.update().unwrap();
     let finder = fixture.library.finder().unwrap().unwrap();
-    let answer = hybrid::words(&finder, "warranty receipt serial number", 10).unwrap();
+    let answer = hybrid::words(&finder, &nooma_core::Question::read("warranty receipt serial number"), 10).unwrap();
     let backup = answer
         .hits
         .iter()

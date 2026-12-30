@@ -40,8 +40,8 @@ use nooma_core::embed::OnnxEmbedder;
 use nooma_core::library::indexing_threads;
 use nooma_core::model::ModelSpec;
 use nooma_core::{
-    Answer, Embedder, Finder, Health, LanguageAxes, Library, Model, Pace, Passage, Preview, Progress, Ranked, Role, Scope, SemanticIndex, Status, UpdateReport,
-    VectorReport, Watcher, background, hybrid, why,
+    Answer, Embedder, Finder, Health, LanguageAxes, Library, Model, Pace, Passage, Preview, Progress, Question, Ranked, Role, Scope, SemanticIndex, Status,
+    UpdateReport, VectorReport, Watcher, background, hybrid, why,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager as _, State};
@@ -499,7 +499,7 @@ pub fn search_in(state: &AppState, query: &str, limit: Option<usize>) -> Result<
     let limit = limit.unwrap_or(MAX_RESULTS).min(MAX_RESULTS);
     let kept = finder_of(state)?;
     let answer = match kept.as_ref() {
-        Some(finder) => hybrid::search(finder, None, query, limit).map_err(|e| e.to_string())?,
+        Some(finder) => hybrid::words(finder, &Question::read(query), limit).map_err(|e| e.to_string())?,
         // Nothing has been indexed yet; the next search tries again.
         None => Answer::default(),
     };
@@ -527,7 +527,14 @@ pub fn meaning_in(state: &AppState, text: &str, role: Role, limit: Option<usize>
     let _counted = Searching::count(&state.searching);
     let started = Instant::now();
     let limit = limit.unwrap_or(MAX_RESULTS).min(MAX_RESULTS);
-    if text.trim().is_empty() || !state.has_model() {
+    // What the model reads of a query is its words: `type:pdf` says nothing
+    // about the subject. A passage is read as it is.
+    let question = Question::read(text);
+    let read = match role {
+        Role::Query => question.words(),
+        Role::Passage => text.to_string(),
+    };
+    if read.trim().is_empty() || !state.has_model() {
         return Ok(None);
     }
     let library = state.library()?;
@@ -537,7 +544,7 @@ pub fn meaning_in(state: &AppState, text: &str, role: Role, limit: Option<usize>
         return Ok(None);
     }
     let Some(vector) = state.with_embedder(|embedder| {
-        let mut vectors = embedder.embed(&[text], role).map_err(|e| e.to_string())?;
+        let mut vectors = embedder.embed(&[&read], role).map_err(|e| e.to_string())?;
         Ok(vectors.pop().unwrap_or_default())
     })?
     else {
@@ -548,7 +555,7 @@ pub fn meaning_in(state: &AppState, text: &str, role: Role, limit: Option<usize>
     let finder = finder_of(state)?;
     let Some(finder) = finder.as_ref() else { return Ok(None) };
     let answer = match role {
-        Role::Query => hybrid::search(finder, Some((index, &vector)), text, limit),
+        Role::Query => hybrid::search(finder, Some((index, &vector)), &question, limit),
         Role::Passage => hybrid::similar(finder, index, text, &vector, limit, None),
     }
     .map_err(|e| e.to_string())?;
@@ -578,7 +585,11 @@ pub fn explain_in(state: &AppState, text: &str, role: Role, path: &Path, line: u
     // A search like any other, for the background update: it waits for the
     // model as one does.
     let _counted = Searching::count(&state.searching);
-    if text.trim().is_empty() || !state.has_model() {
+    let read = match role {
+        Role::Query => Question::read(text).words(),
+        Role::Passage => text.to_string(),
+    };
+    if read.trim().is_empty() || !state.has_model() {
         return Ok(None);
     }
     let library = state.library()?;
@@ -592,7 +603,7 @@ pub fn explain_in(state: &AppState, text: &str, role: Role, path: &Path, line: u
         return Ok(None);
     };
     let told = state.with_embedder(|embedder| {
-        let vector = embedder.embed(&[text], role).map_err(|e| e.to_string())?.pop().unwrap_or_default();
+        let vector = embedder.embed(&[&read], role).map_err(|e| e.to_string())?.pop().unwrap_or_default();
         why::explain(finder, index, embedder, &vector, &mut hit).map_err(|e| e.to_string())
     })?;
     Ok(match (told, hit.closest) {

@@ -38,6 +38,7 @@ use serde::{Deserialize, Serialize};
 use crate::embed::{Embedder, Role};
 use crate::error::{Error, Result};
 use crate::library::Library;
+use crate::question::Question;
 
 /// How deep into the results an answer is looked for.
 pub const DEPTH: usize = 10;
@@ -194,7 +195,7 @@ impl<'a> Evaluation<'a> {
         let finder = self.library.finder()?;
         self.run("fulltext", |query| {
             let hits = match &finder {
-                Some(finder) => finder.search(query, DEPTH)?.hits,
+                Some(finder) => finder.search(&Question::read(query), DEPTH)?.hits,
                 None => Vec::new(),
             };
             Ok(hits.into_iter().map(|found| vec![found.hit.path.to_string_lossy().into_owned()]).collect())
@@ -226,8 +227,9 @@ impl<'a> Evaluation<'a> {
         let finder = self.library.finder()?;
         self.run(&format!("{model} hybrid"), |query| {
             let Some(finder) = &finder else { return Ok(Vec::new()) };
-            let vector = embedder.embed(&[query], Role::Query)?.pop().unwrap_or_default();
-            let answer = crate::hybrid::search(finder, Some((&index, &vector)), query, DEPTH)?;
+            let question = Question::read(query);
+            let vector = embedder.embed(&[&question.words()], Role::Query)?.pop().unwrap_or_default();
+            let answer = crate::hybrid::search(finder, Some((&index, &vector)), &question, DEPTH)?;
             Ok(answer
                 .hits
                 .into_iter()

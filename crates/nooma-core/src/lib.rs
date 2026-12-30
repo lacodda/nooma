@@ -34,6 +34,7 @@ pub mod neutral;
 pub mod ocr;
 pub mod pdf;
 pub mod provider;
+pub mod question;
 pub mod reading;
 pub mod repo;
 pub mod store;
@@ -71,6 +72,7 @@ pub use library::{
 pub use model::{ModelSpec, Pooling};
 pub use neutral::LanguageAxes;
 pub use provider::{Folder, FullText};
+pub use question::Question;
 pub use reading::Why;
 pub use repo::Repo;
 pub use store::Store;

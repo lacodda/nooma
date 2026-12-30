@@ -393,14 +393,14 @@ fn a_kept_finder_sees_later_updates() {
     let fixture = Fixture::new();
     let library = fixture.indexed();
     let finder = library.finder().unwrap().expect("indexed");
-    assert!(finder.search("zucchini", 10).unwrap().hits.is_empty());
+    assert!(finder.search(&nooma_core::Question::read("zucchini"), 10).unwrap().hits.is_empty());
     rewrite(
         &fixture.path("home/garden.txt"),
         "Plant the zucchini in May.
 ",
     );
     fixture.library().update().unwrap();
-    assert_eq!(finder.search("zucchini", 10).unwrap().hits.len(), 1);
+    assert_eq!(finder.search(&nooma_core::Question::read("zucchini"), 10).unwrap().hits.len(), 1);
 }
 
 /// Starting over - a new chunker, say - must work while a window holds the
@@ -421,7 +421,7 @@ fn starting_over_works_while_a_finder_holds_the_index() {
     let report = library.update().unwrap();
     assert!(report.rebuilt.is_some());
     assert_eq!(report.documents, 8);
-    assert!(finder.search("vents", 10).unwrap().hits.is_empty());
+    assert!(finder.search(&nooma_core::Question::read("vents"), 10).unwrap().hits.is_empty());
     let index = tantivy::Index::open_in_dir(fixture.store.join(format!("fulltext-{}", nooma_core::library::FULLTEXT_FORMAT_VERSION))).unwrap();
     let held = index.reader().unwrap().searcher().num_docs() as usize;
     assert_eq!(held, library.status().unwrap().chunks, "the rebuilt index holds each chunk once");
@@ -559,4 +559,86 @@ fn a_hit_carries_when_its_file_was_modified() {
     library.add_source(&root, Vec::new()).unwrap();
     library.update().unwrap();
     assert_eq!(library.search("greenhouse", 1).unwrap().hits[0].hit.modified, 1_700_000_000);
+}
+
+/// Five files of three kinds in two folders, changed on days a year apart.
+fn dated() -> (tempfile::TempDir, Library) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("notes");
+    let files = [
+        ("Papers/lease-2024.md", "# Old lease\n\nThe lease of the shed.\n", 2024),
+        ("Papers/lease-2025.txt", "The lease of the garage.\n", 2025),
+        ("Garden/shed.md", "# Shed\n\nThe lease is in the drawer. Paint the door green.\n", 2025),
+        ("Garden/beds.md", "# Beds\n\nTomatoes by the wall.\n\n## Later\n\nPaint for the fence.\n", 2026),
+        ("Garden/plan.txt", "Where the paint is kept.\n", 2023),
+    ];
+    for (name, text, year) in files {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, text).unwrap();
+        // The first of July: no zone moves it into another year.
+        let seconds = 1_719_792_000 + (year - 2024) * 365 * 86_400;
+        let when = std::time::UNIX_EPOCH + std::time::Duration::from_secs(u64::try_from(seconds).unwrap());
+        std::fs::File::options().write(true).open(&path).unwrap().set_modified(when).unwrap();
+    }
+    let mut library = Library::open_at(dir.path().join("store")).unwrap();
+    library.add_source(&root, Vec::new()).unwrap();
+    library.update().unwrap();
+    (dir, library)
+}
+
+#[test]
+fn a_search_is_narrowed_by_kind_date_and_place() {
+    let (_dir, library) = dated();
+    let sorted = |query: &str| {
+        let mut names = found(&library, query);
+        names.sort();
+        names
+    };
+    assert_eq!(sorted("lease"), ["lease-2024.md", "lease-2025.txt", "shed.md"]);
+    assert_eq!(sorted("lease type:md"), ["lease-2024.md", "shed.md"]);
+    assert_eq!(sorted("lease -type:md"), ["lease-2025.txt"]);
+    assert_eq!(sorted("lease date:2025"), ["lease-2025.txt", "shed.md"]);
+    assert_eq!(sorted("lease date:2025 path:garden"), ["shed.md"]);
+    assert_eq!(sorted("lease -path:papers"), ["shed.md"]);
+    assert_eq!(sorted("lease type:pdf"), Vec::<String>::new());
+    // Narrowed first, then asked for every word: the only document here that
+    // says both is outside.
+    let some = library.search("lease drawer path:papers", 10).unwrap();
+    assert!(!some.all_words);
+    assert_eq!(some.hits.len(), 2);
+}
+
+/// "paint" is said in one chunk of a file and "tomatoes" in another: what is
+/// refused keeps out the file, not the chunk that says it.
+#[test]
+fn a_refused_word_keeps_out_every_chunk_of_its_document() {
+    let (_dir, library) = dated();
+    assert_eq!(found(&library, "tomatoes"), ["beds.md"]);
+    assert_eq!(found(&library, "tomatoes -paint"), Vec::<String>::new());
+    assert_eq!(found(&library, "lease -paint -garage"), ["lease-2024.md"]);
+}
+
+#[test]
+fn with_nothing_asked_the_last_changed_come_first() {
+    let (dir, library) = dated();
+    let finder = library.finder().unwrap().unwrap();
+    let recent = |typed: &str| {
+        let answer = nooma_core::hybrid::words(&finder, &nooma_core::Question::read(typed), 3).unwrap();
+        assert!(answer.hits.iter().all(|row| row.words.is_none() && row.meaning.is_none()));
+        answer
+            .hits
+            .iter()
+            .map(|row| row.hit.path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(recent(""), ["beds.md", "shed.md", "lease-2025.txt"]);
+    assert_eq!(recent("type:txt"), ["lease-2025.txt", "plan.txt"]);
+    assert_eq!(recent("path:garden -tomatoes"), ["shed.md", "plan.txt"]);
+    // The list the narrowing reads is the index's as it stands: a file
+    // written since is in it, one deleted is not.
+    std::fs::remove_file(dir.path().join("notes/Garden/shed.md")).unwrap();
+    std::fs::write(dir.path().join("notes/new.txt"), "Something new.\n").unwrap();
+    library.update().unwrap();
+    assert_eq!(recent(""), ["new.txt", "beds.md", "lease-2025.txt"]);
 }

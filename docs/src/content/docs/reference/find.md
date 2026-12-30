@@ -160,7 +160,7 @@ With nothing to say, it says `every file found was read`. The window's status li
 ## `find`
 
 ```
-nooma find <QUERY> [--limit <N>] [--json] [--no-refresh]
+nooma find [QUERY] [--limit <N>] [--json] [--no-refresh]
 ```
 
 Prints one list, best first, one entry per document, at the place in it that answered best - `notes/plan.md:42` for a note, `books/manual.pdf · p. 12` for a PDF, the file alone for a Word document or a book, whose headings above say where. `--limit` caps it. Each entry says which halves found it: `words`, `meaning 0.84` - the cosine - or both; `meaning 0.84, another language` when the meaning alone found it in the other language than the query's. An entry the meaning carried, with no word of the query in its fragment, starts its fragment at the sentence that answered - see [Why a row was found](/nooma/concepts/languages/#why-a-row-was-found). How the two are ranked together is on [One list from two halves](/nooma/concepts/hybrid/).
@@ -169,7 +169,21 @@ Prints one list, best first, one entry per document, at the place in it that ans
 
 **A name is found whole.** `INV-2025-0114`, `APP_MAX_BATCH_DAYS`, `std::path::Path`, `docs/setup.md` - letters and digits held together by marks, a code that mixes the two, a long number - is one word, and a document that says it comes first even when the rest of the question is in no document at all. A code can be given by its beginning, seven characters or more: `2c724f8` finds the note that has the whole hash. What counts as a name is on [One list from two halves](/nooma/concepts/hybrid/#a-name-is-one-word).
 
-**Quotes and a minus.** `"steam wand"` finds the two words standing together. `-grinder`, a minus with a word right after it, leaves out the documents the words would find that say *grinder*; what the meaning finds is not checked for it. Nothing else in a query is syntax: a colon, an apostrophe or a bracket in a pasted error message is part of the message.
+**Quotes and a minus.** `"steam wand"` finds the two words standing together. `-grinder`, a minus with a word right after it, leaves out every document that says *grinder* anywhere, whichever half found it.
+
+**What, when and where.** Three operators narrow the documents, for both halves alike:
+
+| Operator | Keeps |
+| --- | --- |
+| `type:pdf` | Files of one kind: `md`, `txt`, `pdf`, `docx`, `epub`, `image` - or `note`, `text`, `word`, `book`, `picture`. `type:pdf,docx` is either. |
+| `date:2025` | Files changed then: a year, a month `2025-06`, a day `2025-06-14`, `today`, `yesterday`, or `week`, `month` and `year` for the last 7, 30 and 365 days. |
+| `date:2024..2025` | From the first to the last of the two, open where one is left out: `date:2025-06..`. |
+| `date:>2025-06` | Changed after it; `<` before it, `>=` and `<=` with it. |
+| `path:Papers` | Files with this in their path, at the beginning of a folder's or a file's name or of a word in one: `path:pap`, `path:work/2025`, `path:"Old papers"`. |
+
+A minus before one leaves those documents out: `-type:epub`. The same operator twice is either of the two, different ones are all of them. What is not an operator with a value it knows is words: *Error: no such file* is four, and so is a colon, an apostrophe or a bracket anywhere else.
+
+**Nothing to look for** is a question too. `nooma find` alone lists the files changed last, the latest first, each with its day; `nooma find "type:pdf path:Papers"` lists those of them.
 
 **Every word must occur** - in the text, the title, a heading, the tags or the links - as long as some document has them all. When none does, documents with some of the words are taken instead, and the list says so above itself and marks them `some words`. Words that most of the library holds - *the*, *for*, *и* - are left out of that weaker search: on their own they match nearly everything. Which words those are, the library counts for itself; there is no list of stop words. A document holding a small part of the question counts for little against what the meaning found.
 
@@ -185,11 +199,11 @@ Prints one list, best first, one entry per document, at the place in it that ans
 
 | Field | Meaning |
 | --- | --- |
-| `query` | The query, as given. |
+| `query` | The query, as given; empty when there was none. |
 | `refreshed` | Whether the index was brought up to date before answering. |
 | `indexed_at` | When the index was last updated, in seconds since the epoch. |
 | `all_words` | Whether the hits the words found hold every word of the query; `false` when no document held them all and these hold some. |
-| `hits` | The documents, best first. |
+| `hits` | The documents, best first; the last changed first when nothing was looked for, with `words` and `meaning` both `null`. |
 | `meaning` | What the half by meaning could do: see below. |
 
 `meaning` carries:

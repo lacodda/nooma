@@ -52,8 +52,13 @@ whichever is more, so a name half the library holds says little even alone.
 characters and more, with a digit in them, and at most eight names beginning
 so. That is how a commit and a key's fingerprint are typed.
 
-**nooma reads the query itself** (`asked.rs`): a phrase in quotes, a word
-refused by a minus, and words. Everything else is what it says.
+**nooma reads the query itself** (`question.rs`): a phrase in quotes, a word
+refused by a minus, `type:`, `date:` and `path:` with a value they know, and
+words. Everything else is what it says. The question is read once, for both
+halves: the model reads its words without the syntax, and what narrows the
+documents narrows them for the meaning too - when few are left, their vectors
+are compared one by one, since the graph leads to the closest of all. A
+refused word keeps out the document that says it, not the chunk.
 
 ## Measured
 
@@ -88,4 +93,5 @@ Tried and left out:
   about half a minute for a thousand documents. The vectors stay.
 - The search library's syntax that happened to work - `title:word`, `AND`,
   ranges, wildcards - is text now. None of it was documented.
-- Filters - by kind, by date, by folder - have one place to be read in.
+- What a file is, where, and when it was changed are fast fields, so a search
+  is narrowed, and the files changed last are listed, without reading a chunk.

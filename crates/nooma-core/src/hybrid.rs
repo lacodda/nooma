@@ -62,6 +62,7 @@ use serde::Serialize;
 
 use crate::fulltext::{Script, script_of_text};
 use crate::library::{Hit, Matched, unix_now};
+use crate::question::Question;
 
 /// Where in a list a document stops counting for much: the `k` of
 /// reciprocal rank fusion. Small, so the first places of each half matter far
@@ -298,25 +299,48 @@ fn freshness(modified: i64, now: i64) -> f32 {
 
 /// Ask the words alone, and rank what they found as the one list ranks it:
 /// what a search answers where there is no model, or no vectors yet.
-pub fn words(finder: &crate::Finder, query: &str, limit: usize) -> crate::Result<Answer> {
-    let words = finder.search(query, candidates(limit))?;
+pub fn words(finder: &crate::Finder, question: &Question, limit: usize) -> crate::Result<Answer> {
+    if question.words().is_empty() {
+        return recent(finder, question, limit);
+    }
+    let words = finder.search(question, candidates(limit))?;
     Ok(fuse(words, Vec::new(), unix_now(), limit))
+}
+
+/// The documents changed last, the latest first, among those the question
+/// asks for: the answer to one with no words in it, `type:pdf date:2025`, or
+/// with nothing at all.
+pub fn recent(finder: &crate::Finder, question: &Question, limit: usize) -> crate::Result<Answer> {
+    let changed = finder.recent(question, candidates(limit))?;
+    let rows = changed.into_iter().map(|hit| Ranked {
+        hit,
+        words: None,
+        meaning: None,
+        across: false,
+        copies: Vec::new(),
+    });
+    Ok(Answer {
+        hits: fold_copies(rows.collect(), limit),
+        all_words: true,
+    })
 }
 
 /// Ask both halves and rank what they found as one list.
 ///
-/// `meaning` is the vector index and the query as a vector, when there are
-/// both; without them the words answer alone.
+/// `meaning` is the vector index and the words of the question as a vector -
+/// [`Question::words`], without what is syntax - when there are both; without
+/// them the words answer alone.
 #[cfg(feature = "semantic")]
-pub fn search(finder: &crate::Finder, meaning: Option<(&crate::SemanticIndex, &[f32])>, query: &str, limit: usize) -> crate::Result<Answer> {
-    let wanted = candidates(limit);
-    let words = finder.search(query, wanted)?;
-    let close = match meaning {
-        Some((index, vector)) => index.hits(finder, vector, wanted, None)?,
-        None => Vec::new(),
+pub fn search(finder: &crate::Finder, meaning: Option<(&crate::SemanticIndex, &[f32])>, question: &Question, limit: usize) -> crate::Result<Answer> {
+    let asked = question.words();
+    let Some((index, vector)) = meaning.filter(|_| !asked.is_empty()) else {
+        return words(finder, question, limit);
     };
+    let wanted = candidates(limit);
+    let words = finder.search(question, wanted)?;
+    let close = index.hits(finder, vector, wanted, &finder.kept_by(question)?)?;
     let mut answer = fuse(words, close, unix_now(), limit);
-    mark_across(&mut answer, query);
+    mark_across(&mut answer, &asked);
     Ok(answer)
 }
 
@@ -333,7 +357,7 @@ pub fn similar(
     limit: usize,
     skip: Option<&std::path::Path>,
 ) -> crate::Result<Answer> {
-    let close = index.hits(finder, vector, candidates(limit), skip)?;
+    let close = index.hits(finder, vector, candidates(limit), &|path| skip.is_none_or(|skip| path != skip))?;
     let mut answer = fuse(Matched::default(), close, unix_now(), limit);
     mark_across(&mut answer, passage);
     Ok(answer)

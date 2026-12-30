@@ -1054,6 +1054,10 @@ pub struct SemanticHit {
     pub score: f32,
 }
 
+/// The most passages compared one by one when a search is narrowed: some
+/// milliseconds of work.
+const ONE_BY_ONE: usize = 20_000;
+
 /// A model's search index over the library, in memory.
 pub struct SemanticIndex {
     model: String,
@@ -1135,17 +1139,26 @@ impl SemanticIndex {
     /// The chunks closest to a query vector, at most one per document,
     /// closest first.
     pub fn search(&self, query: &[f32], limit: usize) -> Result<Vec<SemanticHit>> {
-        self.closest(query, limit, false)
+        self.closest(query, limit, false, None)
     }
 
     /// [`SemanticIndex::search`] by comparing the query with every vector
     /// rather than walking the graph: the answer the graph approximates, for
     /// measuring how closely it does.
     pub fn search_exact(&self, query: &[f32], limit: usize) -> Result<Vec<SemanticHit>> {
-        self.closest(query, limit, true)
+        self.closest(query, limit, true, None)
     }
 
-    fn closest(&self, query: &[f32], limit: usize, exact: bool) -> Result<Vec<SemanticHit>> {
+    /// [`SemanticIndex::search`] among the documents `keep` keeps.
+    pub fn search_among(&self, query: &[f32], limit: usize, keep: &dyn Fn(&Path) -> bool) -> Result<Vec<SemanticHit>> {
+        let kept: Vec<bool> = self.documents.iter().map(|path| keep(path)).collect();
+        let kept = (!kept.iter().all(|kept| *kept)).then_some(kept);
+        self.closest(query, limit, false, kept.as_deref())
+    }
+
+    /// `kept` says which documents to look among, by their numbers; all of
+    /// them when it is left out.
+    fn closest(&self, query: &[f32], limit: usize, exact: bool, kept: Option<&[bool]>) -> Result<Vec<SemanticHit>> {
         let size = self.graph.size();
         if limit == 0 || size == 0 {
             return Ok(Vec::new());
@@ -1160,6 +1173,28 @@ impl SemanticIndex {
         }
         let query = self.neutral(query);
         let query = query.as_slice();
+        let asked = |doc: u32| self.present[doc as usize] && kept.is_none_or(|kept| kept[doc as usize]);
+        // A few documents out of many: the graph leads to the closest of all,
+        // and would be walked nearly whole before it met enough of these.
+        // Their own vectors are compared instead, one by one.
+        if kept.is_some() {
+            let theirs: Vec<u64> = self
+                .chunks
+                .iter()
+                .filter(|(_, places)| places.iter().any(|(doc, _)| asked(*doc)))
+                .map(|(id, _)| *id)
+                .collect();
+            if theirs.len() <= ONE_BY_ONE {
+                let mut vector = vec![0.0f32; self.dimensions];
+                let mut scored = Vec::with_capacity(theirs.len());
+                for id in theirs {
+                    if self.graph.get(id, &mut vector).map_err(graph_error)? > 0 {
+                        scored.push((id, query.iter().zip(&vector).map(|(a, b)| a * b).sum::<f32>()));
+                    }
+                }
+                return Ok(self.ranked(self.best(scored, asked), limit));
+            }
+        }
         // Several chunks of one document can be closer than any chunk of the
         // next, so more chunks are asked for than documents wanted, and more
         // again when they fall on too few documents.
@@ -1170,53 +1205,56 @@ impl SemanticIndex {
                 true => self.graph.exact_search(query, count),
             }
             .map_err(graph_error)?;
-            let mut best: HashMap<u32, (f32, u32)> = HashMap::new();
-            for (id, distance) in found.keys.iter().zip(&found.distances) {
-                let score = 1.0 - distance;
-                for &(doc, line) in self.chunks.get(id).map_or(&[][..], Vec::as_slice) {
-                    if !self.present[doc as usize] {
-                        continue;
-                    }
-                    let held = best.entry(doc).or_insert((f32::NEG_INFINITY, line));
-                    if score > held.0 || (score == held.0 && line < held.1) {
-                        *held = (score, line);
-                    }
-                }
-            }
+            let best = self.best(found.keys.iter().zip(&found.distances).map(|(id, distance)| (*id, 1.0 - distance)), asked);
             if best.len() >= limit || count >= size {
-                let mut ranked: Vec<(u32, f32, u32)> = best.into_iter().map(|(doc, (score, line))| (doc, score, line)).collect();
-                // Ties go to the path, so two runs over the same library agree.
-                ranked.sort_by(|a, b| {
-                    b.1.total_cmp(&a.1)
-                        .then_with(|| self.documents[a.0 as usize].cmp(&self.documents[b.0 as usize]))
-                });
-                return Ok(ranked
-                    .into_iter()
-                    .take(limit)
-                    .map(|(doc, score, line)| SemanticHit {
-                        path: self.documents[doc as usize].clone(),
-                        line,
-                        score,
-                    })
-                    .collect());
+                return Ok(self.ranked(best, limit));
             }
             count = count.saturating_mul(4).min(size);
         }
     }
 
-    /// The documents closest to a vector, as hits read from the full-text
-    /// index: the chunk's title, headings and opening, the score a cosine.
-    ///
-    /// `skip` leaves one file out - the one an example was taken from, which
-    /// would otherwise be the closest to itself.
-    pub fn hits(&self, finder: &Finder, vector: &[f32], limit: usize, skip: Option<&Path>) -> Result<Vec<Hit>> {
-        let wanted = limit + usize::from(skip.is_some());
-        let found: Vec<SemanticHit> = self
-            .search(vector, wanted)?
+    /// The best chunk of each document among passages and their cosines: its
+    /// score and its line.
+    fn best(&self, scored: impl IntoIterator<Item = (u64, f32)>, asked: impl Fn(u32) -> bool) -> HashMap<u32, (f32, u32)> {
+        let mut best: HashMap<u32, (f32, u32)> = HashMap::new();
+        for (id, score) in scored {
+            for &(doc, line) in self.chunks.get(&id).map_or(&[][..], Vec::as_slice) {
+                if !asked(doc) {
+                    continue;
+                }
+                let held = best.entry(doc).or_insert((f32::NEG_INFINITY, line));
+                if score > held.0 || (score == held.0 && line < held.1) {
+                    *held = (score, line);
+                }
+            }
+        }
+        best
+    }
+
+    /// The first `limit` of them, closest first.
+    fn ranked(&self, best: HashMap<u32, (f32, u32)>, limit: usize) -> Vec<SemanticHit> {
+        let mut ranked: Vec<(u32, f32, u32)> = best.into_iter().map(|(doc, (score, line))| (doc, score, line)).collect();
+        // Ties go to the path, so two runs over the same library agree.
+        ranked.sort_by(|a, b| {
+            b.1.total_cmp(&a.1)
+                .then_with(|| self.documents[a.0 as usize].cmp(&self.documents[b.0 as usize]))
+        });
+        ranked
             .into_iter()
-            .filter(|hit| skip.is_none_or(|skip| hit.path != skip))
             .take(limit)
-            .collect();
+            .map(|(doc, score, line)| SemanticHit {
+                path: self.documents[doc as usize].clone(),
+                line,
+                score,
+            })
+            .collect()
+    }
+
+    /// The documents closest to a vector, among those `keep` keeps, as hits
+    /// read from the full-text index: the chunk's title, headings and
+    /// opening, the score a cosine.
+    pub fn hits(&self, finder: &Finder, vector: &[f32], limit: usize, keep: &dyn Fn(&Path) -> bool) -> Result<Vec<Hit>> {
+        let found = self.search_among(vector, limit, keep)?;
         let at: Vec<(PathBuf, u32)> = found.iter().map(|hit| (hit.path.clone(), hit.line)).collect();
         Ok(finder
             .chunks(&at)?

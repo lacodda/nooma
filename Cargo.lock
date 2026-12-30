@@ -4124,6 +4124,7 @@ dependencies = [
  "frostem 3.20261223.1",
  "gix",
  "ignore",
+ "jiff",
  "lacodda-ocr",
  "libc",
  "notify",

@@ -70,6 +70,9 @@ ort = { version = "=2.0.0-rc.15", default-features = false, optional = true }
 # built from source, so it lives behind the same feature as the model runner.
 usearch = { version = "2.26", optional = true }
 notify = "9.0"
+# Days, months and the machine's time zone, for the dates a search is
+# narrowed to. gix and pdf_oxide already bring it.
+jiff = "1.1"
 
 # Everything about vectors - the model runner, the store of computed vectors
 # and the index searched over them - is one feature. A consumer that reads

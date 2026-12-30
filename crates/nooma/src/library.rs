@@ -14,8 +14,9 @@ use clap::{Args, Subcommand};
 use nooma_core::document::DocKind;
 use nooma_core::embed::OnnxEmbedder;
 use nooma_core::model::ModelSpec;
+use nooma_core::question;
 use nooma_core::reading::Unread;
-use nooma_core::{Error, Health, Library, Pace, Ranked, UpdateReport, VectorReport, Why, background};
+use nooma_core::{Error, Health, Library, Pace, Question, Ranked, UpdateReport, VectorReport, Why, background};
 
 use crate::meaning::{self, State};
 use crate::model::ModelsArgs;
@@ -99,7 +100,11 @@ pub struct HealthArgs {
 /// Find documents by the words of a query, and by what it means.
 #[derive(Debug, Args)]
 pub struct FindArgs {
-    /// What to look for; stemmed, so any form of a word finds the others
+    /// What to look for; stemmed, so any form of a word finds the others.
+    /// `"in quotes"` is a phrase, `-word` leaves out what says it, and
+    /// `type:pdf`, `date:2025` and `path:Papers` narrow the documents. With
+    /// nothing to look for, the documents changed last
+    #[arg(default_value = "", hide_default_value = true, allow_hyphen_values = true)]
     query: String,
     /// Show at most this many documents
     #[arg(long, default_value_t = 10)]
@@ -493,12 +498,14 @@ pub fn find(args: FindArgs) -> Result<()> {
     let library = args.store.open()?;
     let refreshed = !args.no_refresh && refresh(&library)?;
     let finder = library.finder()?;
-    let (answer, meaning) = meaning::search(&library, finder.as_ref(), &args.models.dir()?, &args.query, args.limit)?;
+    let query = args.query;
+    let question = Question::read(&query);
+    let (answer, meaning) = meaning::search(&library, finder.as_ref(), &args.models.dir()?, &question, args.limit)?;
     let status = library.status()?;
 
     if args.json {
         let out = serde_json::json!({
-            "query": args.query,
+            "query": query,
             "refreshed": refreshed,
             "indexed_at": status.indexed_at,
             "all_words": answer.all_words,
@@ -513,26 +520,29 @@ pub fn find(args: FindArgs) -> Result<()> {
         println!("no sources yet: `nooma source add <folder>`, then search");
         return Ok(());
     }
+    let asked = question.words();
     if answer.hits.is_empty() {
-        println!("nothing found for {:?}", args.query);
+        println!("nothing found for {query:?}");
         println!();
+    } else if asked.is_empty() {
+        // Nothing was looked for: the last changed, which says itself.
     } else if !answer.all_words && answer.hits.iter().any(|ranked| ranked.words.is_some()) {
         // Said once, above the list: a row marked by its words holds some of
         // them, not every one.
-        println!("no document holds every word of {:?}; these hold some", args.query);
+        println!("no document holds every word of {asked:?}; these hold some");
         println!();
     } else if answer.hits.iter().all(|ranked| ranked.words.is_none()) {
         // No row holds a word of the query: the meaning's rows are the nearest
         // there is - in a small library all of it, and for a query of nonsense
         // too. A cosine cannot tell that from an answer (ADR 0015), so it is
         // said rather than hidden.
-        println!("none of these holds a word of {:?}; they are only the nearest in meaning", args.query);
+        println!("none of these holds a word of {asked:?}; they are only the nearest in meaning");
         println!();
     }
     for ranked in &answer.hits {
         print_ranked(ranked, answer.all_words);
     }
-    if let Some(caveat) = meaning::caveat(&meaning) {
+    if let Some(caveat) = meaning::caveat(&meaning).filter(|_| !asked.is_empty()) {
         println!("{caveat}");
     }
     Ok(())
@@ -644,12 +654,16 @@ fn place(path: &Path, kind: &str, line: u32, page: Option<u32>) -> String {
 /// Which halves found a document: `words`, `some words`, `meaning 0.84`, or
 /// both; `meaning 0.84, another language` when the meaning found it in the
 /// other language. The cosine is printed because it means the same from one
-/// search to the next - how close, not just which is closer.
+/// search to the next - how close, not just which is closer. A row no half
+/// found is there for the day its file was changed, and says that.
 fn found_by(ranked: &Ranked, all_words: bool) -> String {
     let words = ranked.words.map(|_| if all_words { "words" } else { "some words" }.to_string());
     let meaning = ranked.meaning.map(|place| {
         let across = if ranked.across { ", another language" } else { "" };
         format!("meaning {:.2}{across}", place.score)
     });
+    if words.is_none() && meaning.is_none() {
+        return format!("changed {}", question::day(ranked.hit.modified));
+    }
     [words, meaning].into_iter().flatten().collect::<Vec<_>>().join(" + ")
 }

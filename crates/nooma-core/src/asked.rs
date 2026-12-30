@@ -1,13 +1,11 @@
-//! What a person typed, as the half by words reads it.
+//! A question, as the half by words asks it of the index.
 //!
-//! The syntax is small, and all of it is here: `"a phrase"` in quotes is
-//! looked for as it stands, a `-word` with nothing before its minus is what a
-//! document must not say, and everything else is words. Nothing else means
-//! anything but itself. The search library's own grammar was the reader once,
-//! and it read more than was meant: in *Error: no such file* the word before
-//! the colon was a field to look in, one the index does not have, and the
-//! word after it was lost with it; `std::path::Path` found nothing at all,
-//! and an apostrophe opened a quote that never closed.
+//! What was typed is read by [`crate::question`], not by the search library's
+//! own grammar. That was the reader once, and it read more than was meant: in
+//! *Error: no such file* the word before the colon was a field to look in, one
+//! the index does not have, and the word after it was lost with it;
+//! `std::path::Path` found nothing at all, and an apostrophe opened a quote
+//! that never closed.
 //!
 //! A word cut in several by the analyzer - `re-read`, `a_b` - is a phrase of
 //! its pieces. One that is a name (see [`crate::names`]) is looked for whole
@@ -22,6 +20,7 @@ use tantivy::{Searcher, TantivyDocument, Term};
 use crate::error::{Error, Result};
 use crate::fulltext::{self, Fields};
 use crate::names;
+use crate::question::{Part, Question};
 
 /// What finding a name whole is worth, in times its rarity: as much as a word
 /// that rare standing in a title, over and over. Less, and a chunk that holds
@@ -31,50 +30,6 @@ const A_NAME: f32 = 6.0;
 
 /// How many names may begin with what was typed for it still to say which.
 const MOST_BEGUN: usize = 8;
-
-/// A piece of what was typed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Part {
-    text: String,
-    /// Typed in quotes.
-    quoted: bool,
-    /// Typed after a minus: a document must not hold it.
-    unwanted: bool,
-}
-
-/// The pieces of a query, in the order they were typed.
-fn parts(query: &str) -> Vec<Part> {
-    let mut parts = Vec::new();
-    let mut rest = query.trim_start();
-    while !rest.is_empty() {
-        // One minus, and a letter or a quote right after it. Two are a
-        // command's flag, one before a digit is a number, and one alone is a
-        // dash.
-        let unwanted = rest
-            .strip_prefix('-')
-            .is_some_and(|after| after.starts_with(|c: char| c.is_alphabetic() || c == '"'));
-        if unwanted {
-            rest = &rest[1..];
-        }
-        let quoted = rest.strip_prefix('"').and_then(|inside| inside.split_once('"'));
-        let text = if let Some((phrase, after)) = quoted {
-            rest = after;
-            phrase
-        } else {
-            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
-            let word = &rest[..end];
-            rest = &rest[end..];
-            word
-        };
-        parts.push(Part {
-            text: text.to_string(),
-            quoted: quoted.is_some(),
-            unwanted,
-        });
-        rest = rest.trim_start();
-    }
-    parts
-}
 
 /// A query, ready to be asked.
 #[derive(Debug)]
@@ -90,14 +45,12 @@ pub(crate) struct Asked {
 }
 
 impl Asked {
-    /// Reads a query against what the index holds. `None` when it asks for
-    /// nothing: no words, or only what a document must not say.
-    pub fn read(searcher: &Searcher, fields: &Fields, query: &str) -> Result<Option<Self>> {
-        let parts = parts(query);
-        let (unwanted, wanted): (Vec<&Part>, Vec<&Part>) = parts.iter().partition(|part| part.unwanted);
+    /// Reads the words of a question against what the index holds. `None`
+    /// when it has none: only what a document must be, or must not say.
+    pub fn read(searcher: &Searcher, fields: &Fields, question: &Question) -> Result<Option<Self>> {
+        let wanted: Vec<&Part> = question.parts.iter().filter(|part| !part.refused).collect();
         let telling = telling(searcher, fields.body, &wanted);
         let names = names_of(searcher, fields.names, &wanted)?;
-        let without: Vec<Box<dyn Query>> = unwanted.iter().filter_map(|part| anywhere(fields, &part.text)).collect();
         let ask = |parts: &[&Part], every: bool| {
             let words: Vec<Box<dyn Query>> = parts.iter().filter_map(|part| anywhere(fields, &part.text)).collect();
             if words.is_empty() {
@@ -108,7 +61,6 @@ impl Asked {
             // Beside the words, so a code typed by its beginning, which is no
             // word of any document, finds one on its own.
             clauses.extend(names.iter().map(|name| (Occur::Should, name.query())));
-            clauses.extend(without.iter().map(|query| (Occur::MustNot, query.box_clone())));
             Some(Box::new(BooleanQuery::new(clauses)) as Box<dyn Query>)
         };
         let (Some(all), Some(any)) = (ask(&wanted, true), ask(&telling, false)) else {
@@ -235,6 +187,18 @@ fn rarity(held_by: f32, chunks: f32) -> f32 {
     (1.0 + (chunks - held_by + 0.5).max(0.0) / (held_by + 0.5)).ln()
 }
 
+/// Everything a question refuses to be said, as one query; `None` when it
+/// refuses nothing.
+pub(crate) fn refused(fields: &Fields, question: &Question) -> Option<Box<dyn Query>> {
+    let refused: Vec<Box<dyn Query>> = question
+        .parts
+        .iter()
+        .filter(|part| part.refused)
+        .filter_map(|part| anywhere(fields, &part.text))
+        .collect();
+    (!refused.is_empty()).then(|| Box::new(BooleanQuery::union(refused)) as Box<dyn Query>)
+}
+
 /// A part of a query in any of the fields it is searched in, each weighing
 /// what it does. `None` for one with nothing to look for in it, a dash.
 fn anywhere(fields: &Fields, text: &str) -> Option<Box<dyn Query>> {
@@ -298,48 +262,4 @@ fn terms_in_order(text: &str) -> Vec<String> {
         terms.push(stream.token().text.clone());
     }
     terms
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn read(query: &str) -> Vec<String> {
-        parts(query)
-            .into_iter()
-            .map(|part| {
-                format!(
-                    "{}{}{}",
-                    if part.unwanted { "not " } else { "" },
-                    if part.quoted { "exactly " } else { "" },
-                    part.text
-                )
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_query_is_words_unless_it_says_otherwise() {
-        assert_eq!(read("  warranty  claim "), ["warranty", "claim"]);
-        assert_eq!(read(r#"lease "sixty days" notice"#), ["lease", "exactly sixty days", "notice"]);
-        assert_eq!(
-            read(r#"espresso -grinder -"steam wand""#),
-            ["espresso", "not grinder", "not exactly steam wand"]
-        );
-    }
-
-    #[test]
-    fn what_looks_like_syntax_is_what_it_says() {
-        assert_eq!(read("Error: no such file"), ["Error:", "no", "such", "file"]);
-        assert_eq!(
-            read("std::path::Path don't (a OR b) title:x"),
-            ["std::path::Path", "don't", "(a", "OR", "b)", "title:x"]
-        );
-        assert_eq!(read(r#"a "quote left open"#), ["a", "\"quote", "left", "open"]);
-    }
-
-    #[test]
-    fn a_minus_is_not_always_a_refusal() {
-        assert_eq!(read("run --dry-run - at -5 re-read"), ["run", "--dry-run", "-", "at", "-5", "re-read"]);
-    }
 }

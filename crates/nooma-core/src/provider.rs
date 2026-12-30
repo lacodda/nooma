@@ -31,6 +31,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use crate::error::{Error, Result};
 use crate::hybrid::{self, Answer};
 use crate::library::{Finder, Hit, Library, Progress, Source, UpdateReport};
+use crate::question::Question;
 
 /// Something that searches the text of a folder of notes.
 pub trait FullText {
@@ -207,11 +208,17 @@ impl FullText for Folder {
         let Some(finder) = kept.as_ref() else {
             return Ok(Answer::default());
         };
+        // Nor in an empty query: what changed last is the window's to offer,
+        // not an answer to a neighbour that asked nothing.
+        if query.trim().is_empty() {
+            return Ok(Answer::default());
+        }
+        let question = Question::read(query);
         #[cfg(feature = "semantic")]
         if let Some(reading) = &self.reading {
-            return reading.search(&self.library, finder, query, limit);
+            return reading.search(&self.library, finder, &question, limit);
         }
-        hybrid::words(finder, query, limit)
+        hybrid::words(finder, &question, limit)
     }
 
     #[cfg(feature = "semantic")]
@@ -251,6 +258,7 @@ mod meaning {
     use crate::library::{Finder, Hit, Library, Progress, indexing_threads};
     use crate::model::ModelSpec;
     use crate::neutral::LanguageAxes;
+    use crate::question::Question;
     use crate::vectors::SemanticIndex;
     use crate::why;
 
@@ -407,15 +415,16 @@ mod meaning {
             Ok(report.embedded)
         }
 
-        pub(super) fn search(&self, library: &Library, finder: &Finder, query: &str, limit: usize) -> Result<Answer> {
+        pub(super) fn search(&self, library: &Library, finder: &Finder, question: &Question, limit: usize) -> Result<Answer> {
             let index = self.index(library)?;
             // No vectors yet: the words answer alone, and the standing says
             // why.
-            let Some(index) = index.as_ref() else {
-                return hybrid::words(finder, query, limit);
+            let asked = question.words();
+            let Some(index) = index.as_ref().filter(|_| !asked.is_empty()) else {
+                return hybrid::words(finder, question, limit);
             };
-            let vector = self.read(query)?;
-            hybrid::search(finder, Some((index, &vector)), query, limit)
+            let vector = self.read(&asked)?;
+            hybrid::search(finder, Some((index, &vector)), question, limit)
         }
 
         pub(super) fn explain(&self, library: &Library, finder: &Finder, query: &str, hit: &mut Hit) -> Result<bool> {
@@ -423,7 +432,7 @@ mod meaning {
             let Some(index) = index.as_ref() else {
                 return Ok(false);
             };
-            let vector = self.read(query)?;
+            let vector = self.read(&Question::read(query).words())?;
             let _counted = Searching::count(&self.searching);
             why::explain(finder, index, &mut **locked(&self.embedder), &vector, hit)
         }

@@ -365,16 +365,48 @@ fn hits_by_meaning_carry_the_chunk_and_can_leave_one_file_out() {
     let finder = library.finder().unwrap().unwrap();
 
     let vector = model.embed(&["Descale the kettle with citric acid"], Role::Passage).unwrap().pop().unwrap();
-    let hits = index.hits(&finder, &vector, 2, None).unwrap();
+    let hits = index.hits(&finder, &vector, 2, &|_| true).unwrap();
     assert_eq!(hits[0].title, "Kettle");
     assert!(hits[0].fragment.contains("citric acid"));
     assert!(hits[0].highlights.is_empty());
     assert!(hits[0].score > 0.5 && hits[0].score <= 1.0 + 1e-5);
 
     let kettle = hits[0].path.clone();
-    let others = index.hits(&finder, &vector, 2, Some(&kettle)).unwrap();
+    let others = index.hits(&finder, &vector, 2, &|path| path != kettle).unwrap();
     assert_eq!(others.len(), 2, "the limit still holds without the left-out file");
     assert!(others.iter().all(|hit| hit.path != kettle));
+}
+
+/// What narrows a search narrows the meaning too: a document that is not
+/// asked for is not found however close it is, and the nearest of the rest
+/// are.
+#[test]
+fn the_meaning_is_narrowed_as_the_words_are() {
+    let fixture = Fixture::new(&notes());
+    let library = fixture.library();
+    let mut model = Hashing::new("hash");
+    library.update_vectors(&mut model, &quiet()).unwrap();
+    let index = library.semantic(&Hashing::new("hash")).unwrap().unwrap();
+    let finder = library.finder().unwrap().unwrap();
+    let mut ask = |typed: &str| {
+        let question = nooma_core::Question::read(typed);
+        let vector = model.embed(&[&question.words()], Role::Query).unwrap().pop().unwrap();
+        nooma_core::hybrid::search(&finder, Some((&index, &vector)), &question, 10).unwrap().hits
+    };
+    let all = ask("descale the kettle with citric acid");
+    assert_eq!(all[0].hit.title, "Kettle");
+    assert!(all[0].meaning.is_some());
+    let name = all[0].hit.path.file_stem().unwrap().to_string_lossy().into_owned();
+    for narrowed in [
+        format!("descale the kettle with citric acid -path:{name}"),
+        "descale the kettle with citric acid -citric".to_string(),
+    ] {
+        let rest = ask(&narrowed);
+        assert_eq!(rest.len(), all.len() - 1, "{narrowed}");
+        assert!(rest.iter().all(|row| row.hit.title != "Kettle"), "{narrowed}");
+        assert!(rest.iter().any(|row| row.meaning.is_some()), "{narrowed}");
+    }
+    assert!(ask("descale the kettle type:pdf").is_empty());
 }
 
 fn query(text: &str, expect: &str, group: &str) -> EvalQuery {
@@ -437,7 +469,7 @@ fn a_search_ranks_both_halves_as_one_list() {
     let finder = library.finder().unwrap().unwrap();
 
     let vector = model.embed(&["descale kettle"], Role::Query).unwrap().pop().unwrap();
-    let answer = nooma_core::hybrid::search(&finder, Some((&index, &vector)), "descale kettle", 10).unwrap();
+    let answer = nooma_core::hybrid::search(&finder, Some((&index, &vector)), &nooma_core::Question::read("descale kettle"), 10).unwrap();
     assert!(answer.all_words);
     assert_eq!(answer.hits[0].hit.title, "Kettle");
     assert_eq!(answer.hits[0].words.map(|place| place.rank), Some(1));
@@ -448,7 +480,7 @@ fn a_search_ranks_both_halves_as_one_list() {
     paths.dedup();
     assert_eq!(paths.len(), answer.hits.len(), "one row per document");
 
-    let alone = nooma_core::hybrid::search(&finder, None, "descale kettle", 10).unwrap();
+    let alone = nooma_core::hybrid::search(&finder, None, &nooma_core::Question::read("descale kettle"), 10).unwrap();
     assert_eq!(alone.hits.len(), 1, "without vectors, the words answer alone");
     assert!(alone.hits[0].meaning.is_none());
 }
@@ -481,7 +513,7 @@ fn a_hit_by_meaning_is_the_chunk_that_matched() {
     let finder = library.finder().unwrap().unwrap();
 
     let vector = model.embed(&["descale kettle citric acid"], Role::Query).unwrap().pop().unwrap();
-    let hits = index.hits(&finder, &vector, 1, None).unwrap();
+    let hits = index.hits(&finder, &vector, 1, &|_| true).unwrap();
     assert_eq!(hits[0].headings, vec!["Kitchen".to_string(), "Kettle".to_string()]);
     assert_eq!(hits[0].line, 9, "the line its text starts on");
     assert!(hits[0].fragment.starts_with("Descale"), "{}", hits[0].fragment);
@@ -623,7 +655,7 @@ fn a_hit_by_meaning_shows_the_sentence_closest_to_the_question() {
     let finder = library.finder().unwrap().unwrap();
 
     let vector = model.embed(&["descale kettle citric"], Role::Query).unwrap().pop().unwrap();
-    let mut hit = index.hits(&finder, &vector, 1, None).unwrap().remove(0);
+    let mut hit = index.hits(&finder, &vector, 1, &|_| true).unwrap().remove(0);
     assert!(hit.fragment.starts_with("The espresso"), "{}", hit.fragment);
     assert!(nooma_core::why::explain(&finder, &index, &mut model, &vector, &mut hit).unwrap());
     let closest = hit.closest.clone().expect("the sentence is marked");

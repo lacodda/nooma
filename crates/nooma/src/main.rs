@@ -7,9 +7,8 @@
 //! `nooma index` reads the folders added with `nooma source add` into both
 //! halves, and with `--watch` keeps them up to date as files change; `nooma
 //! health` says what it could not read; `nooma find` searches them by the
-//! words of a query and by its
-//! meaning, side by side, and `nooma similar` by the meaning of a whole
-//! passage. `nooma model` fetches the embedding model the vector half runs,
+//! words of a query and by its meaning, and `nooma similar` by the meaning
+//! of a whole passage. `nooma model` fetches the embedding model the vector half runs,
 //! and `nooma eval` measures both halves against questions with known
 //! answers; `nooma repo` reads a git work tree into symbols, imports and
 //! module dependencies. The window is a separate binary, `nooma-app`, over

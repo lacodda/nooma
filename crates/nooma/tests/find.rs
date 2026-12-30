@@ -332,3 +332,24 @@ fn keys(value: &serde_json::Value, out: &mut Vec<String>) {
         _ => {}
     }
 }
+
+#[test]
+fn operators_narrow_and_an_empty_query_lists_what_changed_last() {
+    let fixture = Fixture::new().added();
+    std::fs::write(fixture.notes.path().join("warranty.txt"), "The warranty of the kettle.\n").unwrap();
+    let paths = |args: &[&str]| -> Vec<String> {
+        let found = json_of(&fixture.run(args));
+        let hits = found["hits"].as_array().unwrap();
+        hits.iter()
+            .map(|hit| Path::new(hit["path"].as_str().unwrap()).file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
+    };
+    assert_eq!(paths(&["find", "warranty type:txt", "--json"]), ["warranty.txt"]);
+    assert_eq!(paths(&["find", "-kettle warranty", "--json"]), ["receipts.md"]);
+    assert_eq!(paths(&["find", "date:today", "--json"]).len(), 3);
+    assert_eq!(paths(&["find", "date:<2020", "--json"]).len(), 0);
+
+    let text = stdout(&fixture.run(&["find"]));
+    assert!(text.contains("Appliance receipts (changed 20"), "{text}");
+    assert!(!text.contains("model fetch"), "nothing was looked for, so nothing is missing: {text}");
+}
