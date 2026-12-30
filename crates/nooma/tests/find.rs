@@ -301,7 +301,13 @@ fn the_reference_page_documents_the_fields_that_are_printed() {
         .with_pdfs(&["handbook.pdf"])
         .with_formats(&["encodings/windows-1251.txt"])
         .added();
-    for args in [vec!["index", "--json"], vec!["source", "list", "--json"], vec!["find", "warranty", "--json"]] {
+    fixture.run(&["saved", "add", "Warranties", "warranty"]);
+    for args in [
+        vec!["index", "--json"],
+        vec!["source", "list", "--json"],
+        vec!["find", "warranty", "--json"],
+        vec!["saved", "--json"],
+    ] {
         let printed = json_of(&fixture.run(&args));
         assert!(printed.is_object(), "every --json prints one object");
         let mut fields = Vec::new();
@@ -352,4 +358,31 @@ fn operators_narrow_and_an_empty_query_lists_what_changed_last() {
     let text = stdout(&fixture.run(&["find"]));
     assert!(text.contains("Appliance receipts (changed 20"), "{text}");
     assert!(!text.contains("model fetch"), "nothing was looked for, so nothing is missing: {text}");
+}
+
+#[test]
+fn a_search_is_kept_under_a_name_and_says_what_is_new() {
+    let fixture = Fixture::new().added();
+    assert!(stdout(&fixture.run(&["saved"])).contains("no saved searches"));
+    assert!(fixture.run(&["saved", "add", "Warranties", "warranty type:md"]).status.success());
+    let listed = stdout(&fixture.run(&["saved"]));
+    assert!(listed.contains("Warranties (1 found)") && listed.contains("warranty type:md"), "{listed}");
+
+    // A file changed after the search was kept is new in it, until it is
+    // opened.
+    let note = fixture.notes.path().join("later.md");
+    std::fs::write(&note, "# Later\n\nAnother warranty.\n").unwrap();
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    std::fs::File::options().write(true).open(&note).unwrap().set_modified(later).unwrap();
+    let kept = json_of(&fixture.run(&["saved", "--json"]));
+    assert_eq!((kept["saved"][0]["found"].as_u64(), kept["saved"][0]["new"].as_u64()), (Some(2), Some(1)));
+    let opened = json_of(&fixture.run(&["find", "--saved", "warranties", "--json"]));
+    assert_eq!(opened["query"], "warranty type:md");
+    assert_eq!(opened["hits"].as_array().unwrap().len(), 2);
+
+    let missing = fixture.run(&["find", "--saved", "Leases"]);
+    assert!(!missing.status.success());
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("there are Warranties"));
+    assert!(fixture.run(&["saved", "remove", "Warranties"]).status.success());
+    assert!(!fixture.run(&["saved", "remove", "Warranties"]).status.success());
 }

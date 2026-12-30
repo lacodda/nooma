@@ -37,6 +37,7 @@ pub mod provider;
 pub mod question;
 pub mod reading;
 pub mod repo;
+pub mod searches;
 pub mod store;
 pub mod summary;
 pub mod symbols;
@@ -75,6 +76,7 @@ pub use provider::{Folder, FullText};
 pub use question::Question;
 pub use reading::Why;
 pub use repo::Repo;
+pub use searches::{Counted, Past, Saved, Searches};
 pub use store::Store;
 pub use summary::{ModuleSummary, SummaryEntry};
 #[cfg(feature = "semantic")]

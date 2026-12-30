@@ -72,6 +72,7 @@ use crate::fulltext::{self, Fields};
 use crate::names;
 use crate::question::{self, Question};
 use crate::reading::{self, Unread, Why};
+use crate::searches::Counted;
 
 /// The format of `sources.json`.
 pub const SOURCES_FORMAT_VERSION: u32 = 1;
@@ -1385,6 +1386,37 @@ impl Finder {
         // was changed is not known, so none is named.
         hits.iter_mut().for_each(|hit| hit.headings.clear());
         Ok(hits)
+    }
+
+    /// How many documents a question has: those that hold every word of it
+    /// and are what it asks for, and how many of them were changed after a
+    /// moment. What only some of the words or the meaning find is not
+    /// counted: there is always something nearest.
+    pub fn count(&self, question: &Question, since: i64) -> Result<Counted> {
+        self.reader.reload().map_err(Error::fulltext)?;
+        let searcher = self.reader.searcher();
+        let among = self.among(&searcher, question)?;
+        let mut counted = Counted::default();
+        let mut count = |modified: i64| {
+            counted.found += 1;
+            counted.new += usize::from(modified > since);
+        };
+        let Some(asked) = Asked::read(&searcher, &self.fields, question)? else {
+            let listed = self.listed(&searcher)?;
+            listed
+                .iter()
+                .filter(|document| among.holds(&document.path))
+                .for_each(|document| count(document.modified));
+            return Ok(counted);
+        };
+        let query = among.narrow(&self.fields, asked.all.box_clone());
+        let holding = self.documents_of(&searcher, &*query)?;
+        let listed = self.listed(&searcher)?;
+        listed
+            .iter()
+            .filter(|document| holding.contains(&document.path))
+            .for_each(|document| count(document.modified));
+        Ok(counted)
     }
 
     /// Which documents a question is asked of, as the index stands now.

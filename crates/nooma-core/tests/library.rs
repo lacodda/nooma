@@ -642,3 +642,22 @@ fn with_nothing_asked_the_last_changed_come_first() {
     library.update().unwrap();
     assert_eq!(recent(""), ["new.txt", "beds.md", "lease-2025.txt"]);
 }
+
+/// A kept search says how many documents it has now, and how many of them
+/// were changed since it was opened: the ones that hold every word, not the
+/// nearest to it.
+#[test]
+fn a_search_is_counted_by_what_holds_all_of_it() {
+    let (_dir, library) = dated();
+    let finder = library.finder().unwrap().unwrap();
+    let count = |typed: &str, since: i64| {
+        let counted = finder.count(&nooma_core::Question::read(typed), since).unwrap();
+        (counted.found, counted.new)
+    };
+    let new_year_2025 = 1_735_689_600;
+    assert_eq!(count("lease", new_year_2025), (3, 2));
+    assert_eq!(count("lease type:md", new_year_2025), (2, 1));
+    assert_eq!(count("path:garden", new_year_2025), (3, 2));
+    assert_eq!(count("paint", 0), (3, 3), "said twice in one file, counted once");
+    assert_eq!(count("lease zeppelin", 0), (0, 0));
+}

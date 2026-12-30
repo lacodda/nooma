@@ -161,6 +161,7 @@ With nothing to say, it says `every file found was read`. The window's status li
 
 ```
 nooma find [QUERY] [--limit <N>] [--json] [--no-refresh]
+nooma find --saved <NAME>
 ```
 
 Prints one list, best first, one entry per document, at the place in it that answered best - `notes/plan.md:42` for a note, `books/manual.pdf · p. 12` for a PDF, the file alone for a Word document or a book, whose headings above say where. `--limit` caps it. Each entry says which halves found it: `words`, `meaning 0.84` - the cosine - or both; `meaning 0.84, another language` when the meaning alone found it in the other language than the query's. An entry the meaning carried, with no word of the query in its fragment, starts its fragment at the sentence that answered - see [Why a row was found](/nooma/concepts/languages/#why-a-row-was-found). How the two are ranked together is on [One list from two halves](/nooma/concepts/hybrid/).
@@ -235,6 +236,22 @@ Each hit carries:
 | `meaning` | Where the meaning put it, or `null`: `rank` and `score`, the cosine between the question and the chunk - 1 the same direction, 0 unrelated - which means the same from one search to the next. Both are compared without the language, when the model's was measured. |
 | `across` | Whether the meaning alone found it, written in another language than the query - told by the alphabet of most of its words. |
 | `copies` | The other places the same text is in, best ranked first; empty for most documents. Each with `path`, `kind`, `title`, `line` and `page` of the chunk found in it, `modified`, and `likeness` - how much of its text is the entry's, from 0 to 1: `1` for the same text. |
+
+## `saved`
+
+```
+nooma saved [--json] [--no-refresh]
+nooma saved add <NAME> <QUERY>
+nooma saved remove <NAME>
+```
+
+Keeps searches under a name. What is kept is the query, operators and all, and it is asked anew each time: `nooma saved add "Release plans" "release plan type:md"` is a list that is always up to date, opened with `nooma find --saved "Release plans"`.
+
+`nooma saved` lists them with how many documents each has now and how many of those were changed since it was last opened: `Release plans (12 found, 2 new)`. Only documents that hold every word are counted - the meaning always has something nearest, and that is not a collection. A name is found whatever its case; adding one that is taken gives it to the new search.
+
+They are in `searches.json` beside the index, with the searches the window remembers, and stay there when the index is built again.
+
+`saved --json` prints `saved`, a list of objects with `name`, `query`, `opened` - when it was last opened, in seconds since the epoch - `found` and `new`.
 
 ## `similar`
 

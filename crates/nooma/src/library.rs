@@ -106,6 +106,9 @@ pub struct FindArgs {
     /// nothing to look for, the documents changed last
     #[arg(default_value = "", hide_default_value = true, allow_hyphen_values = true)]
     query: String,
+    /// Open a search kept under this name - see `nooma saved`
+    #[arg(long, value_name = "NAME", conflicts_with = "query")]
+    saved: Option<String>,
     /// Show at most this many documents
     #[arg(long, default_value_t = 10)]
     limit: usize,
@@ -498,7 +501,10 @@ pub fn find(args: FindArgs) -> Result<()> {
     let library = args.store.open()?;
     let refreshed = !args.no_refresh && refresh(&library)?;
     let finder = library.finder()?;
-    let query = args.query;
+    let query = match &args.saved {
+        Some(name) => crate::saved::open(&library, name)?,
+        None => args.query,
+    };
     let question = Question::read(&query);
     let (answer, meaning) = meaning::search(&library, finder.as_ref(), &args.models.dir()?, &question, args.limit)?;
     let status = library.status()?;
