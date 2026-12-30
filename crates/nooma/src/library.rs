@@ -102,8 +102,9 @@ pub struct HealthArgs {
 pub struct FindArgs {
     /// What to look for; stemmed, so any form of a word finds the others.
     /// `"in quotes"` is a phrase, `-word` leaves out what says it, and
-    /// `type:pdf`, `date:2025` and `path:Papers` narrow the documents. With
-    /// nothing to look for, the documents changed last
+    /// `type:pdf`, `date:2025` and `path:Papers` narrow the documents;
+    /// `like:lease.pdf` finds the ones nearest to that document. With nothing
+    /// to look for, the documents changed last
     #[arg(default_value = "", hide_default_value = true, allow_hyphen_values = true)]
     query: String,
     /// Open a search kept under this name - see `nooma saved`
@@ -515,6 +516,7 @@ pub fn find(args: FindArgs) -> Result<()> {
             "refreshed": refreshed,
             "indexed_at": status.indexed_at,
             "all_words": answer.all_words,
+            "like": answer.examples,
             "hits": answer.hits,
             "meaning": meaning.to_json(),
         });
@@ -527,7 +529,19 @@ pub fn find(args: FindArgs) -> Result<()> {
         return Ok(());
     }
     let asked = question.words();
-    if answer.hits.is_empty() {
+    let likes: Vec<&str> = question.likes().collect();
+    if !likes.is_empty() {
+        // The order is by likeness, so nothing is to be said of the words.
+        match answer.examples.as_slice() {
+            [] => println!("no document here is called {}", likes.join(" or ")),
+            examples => {
+                let examples: Vec<String> = examples.iter().map(|path| path.display().to_string()).collect();
+                let found = if answer.hits.is_empty() { "nothing found like" } else { "like" };
+                println!("{found} {}", examples.join(" and "));
+            }
+        }
+        println!();
+    } else if answer.hits.is_empty() {
         println!("nothing found for {query:?}");
         println!();
     } else if asked.is_empty() {
@@ -548,7 +562,7 @@ pub fn find(args: FindArgs) -> Result<()> {
     for ranked in &answer.hits {
         print_ranked(ranked, answer.all_words);
     }
-    if let Some(caveat) = meaning::caveat(&meaning).filter(|_| !asked.is_empty()) {
+    if let Some(caveat) = meaning::caveat(&meaning).filter(|_| !asked.is_empty() || !likes.is_empty()) {
         println!("{caveat}");
     }
     Ok(())
@@ -574,7 +588,17 @@ pub fn similar(args: SimilarArgs) -> Result<()> {
         refresh(&library)?;
     }
     let finder = library.finder()?;
-    let (answer, meaning) = meaning::similar(&library, finder.as_ref(), &args.models.dir()?, &text, args.limit, example.as_deref())?;
+    let models = args.models.dir()?;
+    // A file of the library is compared by all of it, as it was read when it
+    // was indexed; one from elsewhere by as much as the model reads at once.
+    let known = match &example {
+        Some(example) => Some(meaning::search(&library, finder.as_ref(), &models, &Question::like(example), args.limit)?),
+        None => None,
+    };
+    let (answer, meaning) = match known.filter(|(answer, _)| !answer.hits.is_empty()) {
+        Some(known) => known,
+        None => meaning::similar(&library, finder.as_ref(), &models, &text, args.limit, example.as_deref())?,
+    };
     match meaning.state {
         State::Ready => {}
         State::NoModel => bail!(
@@ -666,7 +690,8 @@ fn found_by(ranked: &Ranked, all_words: bool) -> String {
     let words = ranked.words.map(|_| if all_words { "words" } else { "some words" }.to_string());
     let meaning = ranked.meaning.map(|place| {
         let across = if ranked.across { ", another language" } else { "" };
-        format!("meaning {:.2}{across}", place.score)
+        let linked = if ranked.linked { ", linked" } else { "" };
+        format!("meaning {:.2}{across}{linked}", place.score)
     });
     if words.is_none() && meaning.is_none() {
         return format!("changed {}", question::day(ranked.hit.modified));

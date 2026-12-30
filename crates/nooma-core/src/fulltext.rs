@@ -85,6 +85,9 @@ pub struct Fields {
     pub links: Field,
     /// The titles of the notes that link to this document.
     pub backlinks: Field,
+    /// The files that link to this document, as their paths: on its first
+    /// chunk only.
+    pub linkers: Field,
     /// The names the chunk holds in any of the fields above, each whole: see
     /// [`crate::names`].
     pub names: Field,
@@ -127,6 +130,7 @@ impl Fields {
             tags: builder.add_text_field("tags", stored.clone()),
             links: builder.add_text_field("links", stored.clone()),
             backlinks: builder.add_text_field("backlinks", stored),
+            linkers: builder.add_text_field("linkers", STORED),
             names: builder.add_text_field("names", STRING),
             backlink_count: builder.add_u64_field("backlink_count", FAST),
             line: builder.add_u64_field("line", STORED | INDEXED | FAST),
@@ -151,6 +155,7 @@ impl Fields {
             tags: get("tags")?,
             links: get("links")?,
             backlinks: get("backlinks")?,
+            linkers: get("linkers")?,
             names: get("names")?,
             backlink_count: get("backlink_count")?,
             line: get("line")?,

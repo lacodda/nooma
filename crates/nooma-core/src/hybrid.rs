@@ -126,6 +126,9 @@ pub struct Ranked {
     /// query's - told apart by alphabet, as the full-text half tells them:
     /// the row a person would otherwise not see a reason for.
     pub across: bool,
+    /// Whether a link already stands between it and the document it was
+    /// found by, `like:`: the others are related by what they say alone.
+    pub linked: bool,
     /// The other places the same text is in, best ranked first: copies of
     /// this document the search found too, folded into its row.
     pub copies: Vec<Duplicate>,
@@ -160,6 +163,10 @@ pub struct Answer {
     /// Whether the words' hits hold every word of the query; see
     /// [`Matched::all_words`].
     pub all_words: bool,
+    /// The documents a `like:` named, which these are near; empty when it
+    /// named none of the library's, and when nothing of the kind was asked.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub examples: Vec<std::path::PathBuf>,
 }
 
 /// One document while the halves are summed.
@@ -227,6 +234,7 @@ pub fn fuse(words: Matched, meaning: Vec<Hit>, now: i64, limit: usize) -> Answer
                 words,
                 meaning,
                 across: false,
+                linked: false,
                 copies: Vec::new(),
             }
         })
@@ -236,6 +244,7 @@ pub fn fuse(words: Matched, meaning: Vec<Hit>, now: i64, limit: usize) -> Answer
     Answer {
         hits: fold_copies(ranked, limit),
         all_words: words.all_words,
+        examples: Vec::new(),
     }
 }
 
@@ -300,6 +309,13 @@ fn freshness(modified: i64, now: i64) -> f32 {
 /// Ask the words alone, and rank what they found as the one list ranks it:
 /// what a search answers where there is no model, or no vectors yet.
 pub fn words(finder: &crate::Finder, question: &Question, limit: usize) -> crate::Result<Answer> {
+    if question.likes().next().is_some() {
+        // Only the vectors know what is like a document.
+        return Ok(Answer {
+            examples: finder.examples(question)?,
+            ..Answer::default()
+        });
+    }
     if question.words().is_empty() {
         return recent(finder, question, limit);
     }
@@ -317,11 +333,13 @@ pub fn recent(finder: &crate::Finder, question: &Question, limit: usize) -> crat
         words: None,
         meaning: None,
         across: false,
+        linked: false,
         copies: Vec::new(),
     });
     Ok(Answer {
         hits: fold_copies(rows.collect(), limit),
         all_words: true,
+        examples: Vec::new(),
     })
 }
 
@@ -329,18 +347,63 @@ pub fn recent(finder: &crate::Finder, question: &Question, limit: usize) -> crat
 ///
 /// `meaning` is the vector index and the words of the question as a vector -
 /// [`Question::words`], without what is syntax - when there are both; without
-/// them the words answer alone.
+/// them the words answer alone. A question that has no need of a model
+/// ([`Question::needs_model`]) takes any vector, an empty one too.
 #[cfg(feature = "semantic")]
 pub fn search(finder: &crate::Finder, meaning: Option<(&crate::SemanticIndex, &[f32])>, question: &Question, limit: usize) -> crate::Result<Answer> {
     let asked = question.words();
-    let Some((index, vector)) = meaning.filter(|_| !asked.is_empty()) else {
+    let Some((index, vector)) = meaning else {
         return words(finder, question, limit);
     };
+    if question.likes().next().is_some() {
+        return like(finder, index, question, limit);
+    }
+    if asked.is_empty() {
+        return recent(finder, question, limit);
+    }
     let wanted = candidates(limit);
     let words = finder.search(question, wanted)?;
     let close = index.hits(finder, vector, wanted, &finder.kept_by(question)?)?;
     let mut answer = fuse(words, close, unix_now(), limit);
     mark_across(&mut answer, &asked);
+    Ok(answer)
+}
+
+/// The documents nearest to one of the library by all that it says: what
+/// `like:lease.pdf` asks for, among those the rest of the question keeps.
+///
+/// The middle of the document's own vectors is looked for as a passage is.
+/// Comparing two documents passage by passage was measured against the links
+/// people had made between theirs: it costs a search for each passage and
+/// finds hardly more of them (`docs/adr/0017-like-a-document.md`).
+#[cfg(feature = "semantic")]
+fn like(finder: &crate::Finder, index: &crate::SemanticIndex, question: &Question, limit: usize) -> crate::Result<Answer> {
+    let examples = finder.examples(question)?;
+    let Some(vector) = index.middle(&examples)? else {
+        return Ok(Answer { examples, ..Answer::default() });
+    };
+    let kept = finder.kept_by(question)?;
+    let close = index.hits(finder, &vector, candidates(limit), &|path| {
+        kept(path) && !examples.iter().any(|example| example == path)
+    })?;
+    let mut answer = fuse(Matched::default(), close, unix_now(), limit);
+
+    let first: Vec<(std::path::PathBuf, u32)> = examples.iter().map(|path| (path.clone(), 1)).collect();
+    let said = finder
+        .chunks(&first)?
+        .into_iter()
+        .flatten()
+        .map(|hit| format!("{} {}", hit.title, hit.fragment));
+    mark_across(&mut answer, &said.collect::<Vec<_>>().join(" "));
+
+    let mut linking = std::collections::HashSet::new();
+    for example in &examples {
+        linking.extend(finder.linkers(example)?);
+    }
+    for row in &mut answer.hits {
+        row.linked = linking.contains(&row.hit.path) || finder.linkers(&row.hit.path)?.iter().any(|linker| examples.contains(linker));
+    }
+    answer.examples = examples;
     Ok(answer)
 }
 

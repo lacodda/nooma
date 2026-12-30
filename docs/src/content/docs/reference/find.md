@@ -184,6 +184,8 @@ Prints one list, best first, one entry per document, at the place in it that ans
 
 A minus before one leaves those documents out: `-type:epub`. The same operator twice is either of the two, different ones are all of them. What is not an operator with a value it knows is words: *Error: no such file* is four, and so is a colon, an apostrophe or a bracket anywhere else.
 
+**Near a document.** `like:lease.pdf` finds the documents nearest to one of the library by all that it says, not by its first page: nearest first, the document itself left out. It is named by its file, with the extension or without, or by the end of its path when several are called so - `like:"2025/lease"`; of those that still fit, the one changed last is taken, and the answer begins with which it was. Words beside it are words the found documents must hold, and the operators above narrow them: `like:lease.pdf type:md rent`. A row says `linked` when one of the two already links to the other, so the rest are the connections nobody has made. It needs the vectors and not the model. Two `like:` find what lies between the two.
+
 **Nothing to look for** is a question too. `nooma find` alone lists the files changed last, the latest first, each with its day; `nooma find "type:pdf path:Papers"` lists those of them.
 
 **Every word must occur** - in the text, the title, a heading, the tags or the links - as long as some document has them all. When none does, documents with some of the words are taken instead, and the list says so above itself and marks them `some words`. Words that most of the library holds - *the*, *for*, *и* - are left out of that weaker search: on their own they match nearly everything. Which words those are, the library counts for itself; there is no list of stop words. A document holding a small part of the question counts for little against what the meaning found.
@@ -203,6 +205,7 @@ A minus before one leaves those documents out: `-type:epub`. The same operator t
 | `query` | The query, as given; empty when there was none. |
 | `refreshed` | Whether the index was brought up to date before answering. |
 | `indexed_at` | When the index was last updated, in seconds since the epoch. |
+| `like` | The files the `like:` of the query named; empty without one. |
 | `all_words` | Whether the hits the words found hold every word of the query; `false` when no document held them all and these hold some. |
 | `hits` | The documents, best first; the last changed first when nothing was looked for, with `words` and `meaning` both `null`. |
 | `meaning` | What the half by meaning could do: see below. |
@@ -234,6 +237,7 @@ Each hit carries:
 | `score` | How well it answered, both halves together: comparable within one search, not across two. |
 | `words` | Where the words put it, or `null` when they did not find it: `rank` from 1, `score` - the full-text score, comparable only within one search - and `share`, how much of the question its chunk holds, from 0 to 1. |
 | `meaning` | Where the meaning put it, or `null`: `rank` and `score`, the cosine between the question and the chunk - 1 the same direction, 0 unrelated - which means the same from one search to the next. Both are compared without the language, when the model's was measured. |
+| `linked` | Whether a link stands between it and the document of a `like:`. |
 | `across` | Whether the meaning alone found it, written in another language than the query - told by the alphabet of most of its words. |
 | `copies` | The other places the same text is in, best ranked first; empty for most documents. Each with `path`, `kind`, `title`, `line` and `page` of the chunk found in it, `modified`, and `likeness` - how much of its text is the entry's, from 0 to 1: `1` for the same text. |
 
@@ -260,9 +264,9 @@ nooma similar <FILE> [--limit <N>] [--json] [--no-refresh]
 nooma similar - < passage.txt
 ```
 
-Finds the documents that say what a passage says: a paragraph from a letter, a page of a note, anything you have in front of you and want the rest of your files' take on. `-` reads the passage from standard input. Any document the library reads can be the passage - a PDF, a Word document, a book - and it is read as the library reads it. When the file is itself in the library, it is left out of its own results.
+Finds the documents that say what a passage says: a paragraph from a letter, a page of a note, anything you have in front of you and want the rest of your files' take on. `-` reads the passage from standard input. Any document the library reads can be the passage - a PDF, a Word document, a book - and it is read as the library reads it. When the file is itself in the library, it is left out of its own results, and compared by all of it, as `like:` compares it.
 
-Only the half by meaning answers: a paragraph's words are not a query - every one of them would have to occur. The passage is read as a passage, the way the documents were, rather than as a question; the model reads its first 512 tokens, about a page. `similar` needs the model and the vectors, and says which is missing.
+Only the half by meaning answers: a paragraph's words are not a query - every one of them would have to occur. The passage is read as a passage, the way the documents were, rather than as a question; the model reads its first 512 tokens, about a page - of a file that is not in the library, too. `similar` needs the model and the vectors, and says which is missing.
 
 `similar --json` prints `example`, the file as given or `-`; `hits`, as `find` prints them, each with only a `meaning` place and its `closest` sentence - and `across` when the document is in another language than the passage; and `meaning`, as in `find`. They are ranked as `find` ranks: by closeness, with a recently edited document a little ahead of an old one as close, and copies of one text one entry.
 

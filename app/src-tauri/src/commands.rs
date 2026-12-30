@@ -534,7 +534,9 @@ pub fn meaning_in(state: &AppState, text: &str, role: Role, limit: Option<usize>
         Role::Query => question.words(),
         Role::Passage => text.to_string(),
     };
-    if read.trim().is_empty() || !state.has_model() {
+    // A document to find more of was read when it was indexed.
+    let known = role == Role::Query && question.likes().next().is_some();
+    if !known && (read.trim().is_empty() || !state.has_model()) {
         return Ok(None);
     }
     let library = state.library()?;
@@ -543,13 +545,14 @@ pub fn meaning_in(state: &AppState, text: &str, role: Role, limit: Option<usize>
     if state.meaning_index(&library)?.is_none() {
         return Ok(None);
     }
-    let Some(vector) = state.with_embedder(|embedder| {
-        let mut vectors = embedder.embed(&[&read], role).map_err(|e| e.to_string())?;
-        Ok(vectors.pop().unwrap_or_default())
-    })?
-    else {
-        return Ok(None);
+    let vector = match known {
+        true => Some(Vec::new()),
+        false => state.with_embedder(|embedder| {
+            let mut vectors = embedder.embed(&[&read], role).map_err(|e| e.to_string())?;
+            Ok(vectors.pop().unwrap_or_default())
+        })?,
     };
+    let Some(vector) = vector else { return Ok(None) };
     let kept = state.meaning_index(&library)?;
     let Some(index) = kept.as_ref() else { return Ok(None) };
     let finder = finder_of(state)?;

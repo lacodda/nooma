@@ -5,7 +5,8 @@
 //! - `"a phrase"` in quotes, looked for as it stands;
 //! - `-word` and `-"a phrase"`, what a document must not say;
 //! - `type:pdf`, `date:2025`, `path:Papers`, what a document must be - or
-//!   must not, with a minus before it.
+//!   must not, with a minus before it;
+//! - `like:lease.pdf`, a document of the library to find more of.
 //!
 //! What is not one of these means nothing but itself. An operator is a name
 //! from that list with a value it knows right after the colon, so *Error: no
@@ -16,7 +17,8 @@
 //!
 //! Two of a kind are either - `type:pdf type:docx` is the PDFs and the Word
 //! documents - and two of different kinds are both. What is refused is
-//! refused whatever else is asked.
+//! refused whatever else is asked. Two `like:` are the documents between the
+//! two.
 
 use std::ops::Range;
 
@@ -71,6 +73,11 @@ pub enum By {
     /// or a file's name or of a word in one; lowercased, with `/` between
     /// folders.
     Path(String),
+    /// `like:` - to be near this document of the library: its file name, with
+    /// the extension or without, or the end of its path; written as
+    /// [`By::Path`] is. It puts the documents in order rather than narrowing
+    /// them; the words typed beside it do the narrowing.
+    Like(String),
 }
 
 /// A stretch of time, in seconds since the epoch; open at an end that is not
@@ -116,7 +123,9 @@ impl Question {
                 rest = &rest[1..];
             }
             let begins = start + usize::from(refused);
-            if let Some((by, length)) = operator(rest, now) {
+            // There is no order by what is least like a document.
+            let read = operator(rest, now).filter(|(by, _)| !(refused && matches!(by, By::Like(_))));
+            if let Some((by, length)) = read {
                 at = begins + length;
                 question.operators.push(Operator { by, refused, at: start..at });
                 continue;
@@ -131,12 +140,38 @@ impl Question {
         }
     }
 
+    /// The question of what is like a file of the library.
+    pub fn like(path: &std::path::Path) -> Self {
+        Self {
+            parts: Vec::new(),
+            operators: vec![Operator {
+                by: By::Like(path_key(&path.to_string_lossy())),
+                refused: false,
+                at: 0..0,
+            }],
+        }
+    }
+
     /// The words alone, as a model reads them: without the operators, without
     /// what is refused, and without the quotes. Empty when nothing is asked
     /// but what the documents must be.
     pub fn words(&self) -> String {
         let wanted: Vec<&str> = self.parts.iter().filter(|part| !part.refused).map(|part| part.text.as_str()).collect();
         wanted.join(" ")
+    }
+
+    /// The documents to find more of, as the `like:` operators name them.
+    pub fn likes(&self) -> impl Iterator<Item = &str> {
+        self.operators.iter().filter_map(|operator| match &operator.by {
+            By::Like(name) => Some(name.as_str()),
+            _ => None,
+        })
+    }
+
+    /// Whether a model has something to read in it: words to find the
+    /// meaning of. A document to find more of was read when it was indexed.
+    pub fn needs_model(&self) -> bool {
+        self.likes().next().is_none() && self.parts.iter().any(|part| !part.refused)
     }
 
     /// Whether a document is what the operators ask for: `path` as
@@ -146,6 +181,7 @@ impl Question {
             By::Kind(kinds) => kind.is_some_and(|kind| kinds.contains(&kind)),
             By::Changed(span) => span.holds(changed),
             By::Path(part) => in_path(path, part),
+            By::Like(_) => true,
         };
         if self.operators.iter().any(|operator| operator.refused && is(&operator.by)) {
             return false;
@@ -182,6 +218,12 @@ fn in_path(path: &str, part: &str) -> bool {
     })
 }
 
+/// Whether a path ends with this, a whole name or several.
+pub(crate) fn ends_path(path: &str, name: &str) -> bool {
+    path.strip_suffix(name)
+        .is_some_and(|before| before.is_empty() || before.ends_with('/') || name.starts_with('/'))
+}
+
 /// The word or the phrase something begins with, whether it is in quotes, and
 /// how many bytes it takes.
 fn value(rest: &str) -> (&str, bool, usize) {
@@ -200,6 +242,7 @@ fn operator(rest: &str, now: &ZonedDateTime) -> Option<(By, usize)> {
         "type" => By::Kind(value.split(',').map(kind).collect::<Option<_>>()?),
         "date" => By::Changed(span(&value.to_lowercase(), now)?),
         "path" => By::Path(Some(path_key(value)).filter(|part| !part.trim().is_empty())?),
+        "like" => By::Like(Some(path_key(value)).filter(|name| !name.trim().is_empty())?),
         _ => return None,
     };
     Some((by, name.len() + 1 + length))
@@ -440,5 +483,17 @@ mod tests {
         for part in ["apers", "ease", "papers/lease"] {
             assert!(!in_path(&path, &path_key(part)), "{part}");
         }
+    }
+
+    #[test]
+    fn a_document_to_find_more_of_is_named_and_needs_no_model() {
+        let question = read(r#"like:Lease.PDF like:"Old papers/The deed" type:md rent"#);
+        assert_eq!(question.likes().collect::<Vec<_>>(), ["lease.pdf", "old papers/the deed"]);
+        assert_eq!(question.words(), "rent");
+        assert!(!question.needs_model() && read("rent").needs_model());
+        assert!(!read("type:md -rent").needs_model(), "nothing to read the meaning of");
+        assert!(question.admits(Some(DocKind::Markdown), 0, "/any.md"), "it narrows nothing by itself");
+        assert_eq!(parts("-like:lease.pdf like:"), ["not like:lease.pdf", "like:"], "words, both of them");
+        assert!(ends_path("c:/old papers/the deed.md", "the deed.md") && !ends_path("c:/old papers/the deed.md", "deed.md"));
     }
 }

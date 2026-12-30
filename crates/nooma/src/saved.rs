@@ -91,7 +91,7 @@ fn list(library: &Library, json: bool, no_refresh: bool) -> Result<()> {
     for saved in saved {
         let counted = match &finder {
             Some(finder) => finder.count(&Question::read(&saved.query), saved.opened)?,
-            None => Counted::default(),
+            None => Some(Counted::default()),
         };
         rows.push((saved, counted));
     }
@@ -103,8 +103,8 @@ fn list(library: &Library, json: bool, no_refresh: bool) -> Result<()> {
                     "name": saved.name,
                     "query": saved.query,
                     "opened": saved.opened,
-                    "found": counted.found,
-                    "new": counted.new,
+                    "found": counted.map(|counted| counted.found),
+                    "new": counted.map(|counted| counted.new),
                 })
             })
             .collect();
@@ -115,8 +115,11 @@ fn list(library: &Library, json: bool, no_refresh: bool) -> Result<()> {
         println!("no saved searches: `nooma saved add <name> <query>` keeps one");
     }
     for (saved, counted) in rows {
-        let new = if counted.new > 0 { format!(", {} new", counted.new) } else { String::new() };
-        println!("{} ({} found{new})", saved.name, counted.found);
+        match counted {
+            Some(Counted { found, new: 0 }) => println!("{} ({found} found)", saved.name),
+            Some(Counted { found, new }) => println!("{} ({found} found, {new} new)", saved.name),
+            None => println!("{}", saved.name),
+        }
         println!("  {}", saved.query);
     }
     Ok(())

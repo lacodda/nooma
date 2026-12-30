@@ -1213,6 +1213,36 @@ impl SemanticIndex {
         }
     }
 
+    /// What some documents say, taken together: the middle of the vectors of
+    /// their passages, each document counting as much as another. `None`
+    /// when no vector covers any of them.
+    ///
+    /// Nothing is read by a model: these are the vectors the index holds.
+    pub fn middle(&self, documents: &[PathBuf]) -> Result<Option<Vec<f32>>> {
+        let mut all = vec![0.0f32; self.dimensions];
+        let mut passage = vec![0.0f32; self.dimensions];
+        let mut covered = false;
+        for (doc, _) in self
+            .documents
+            .iter()
+            .enumerate()
+            .filter(|(doc, path)| self.present[*doc] && documents.contains(path))
+        {
+            let mut one = vec![0.0f32; self.dimensions];
+            let theirs = self.chunks.iter().filter(|(_, places)| places.iter().any(|(at, _)| *at as usize == doc));
+            for (id, _) in theirs {
+                if self.graph.get(*id, &mut passage).map_err(graph_error)? > 0 {
+                    one.iter_mut().zip(&passage).for_each(|(sum, x)| *sum += x);
+                    covered = true;
+                }
+            }
+            crate::embed::normalize(&mut one);
+            all.iter_mut().zip(&one).for_each(|(sum, x)| *sum += x);
+        }
+        crate::embed::normalize(&mut all);
+        Ok(covered.then_some(all))
+    }
+
     /// The best chunk of each document among passages and their cosines: its
     /// score and its line.
     fn best(&self, scored: impl IntoIterator<Item = (u64, f32)>, asked: impl Fn(u32) -> bool) -> HashMap<u32, (f32, u32)> {

@@ -133,16 +133,18 @@ fn explain(finder: &Finder, read: Option<Read>, answer: &mut Answer) -> Result<(
 
 /// Ask a question of both halves, ranked as one list; the words alone when
 /// the meaning cannot answer, and the second value says why. One with no
-/// words in it is answered by what was changed last.
+/// words in it is answered by what was changed last, or by what is like the
+/// document it names, and no model is loaded for either.
 pub fn search(library: &Library, finder: Option<&Finder>, models: &Path, question: &Question, limit: usize) -> Result<(Answer, Meaning)> {
     let Some(finder) = finder else {
         return Ok((Answer::default(), standing(library, models)?.0));
     };
-    let asked = question.words();
-    if asked.is_empty() {
-        return Ok((hybrid::recent(finder, question, limit)?, standing(library, models)?.0));
+    if !question.needs_model() {
+        let (meaning, index) = standing(library, models)?;
+        let answer = hybrid::search(finder, index.as_ref().map(|index| (index, &[][..])), question, limit)?;
+        return Ok((answer, meaning));
     }
-    let (meaning, read) = read(library, models, &asked, Role::Query)?;
+    let (meaning, read) = read(library, models, &question.words(), Role::Query)?;
     let mut answer = hybrid::search(finder, read.as_ref().map(|(index, vector, _)| (index, vector.as_slice())), question, limit)?;
     explain(finder, read, &mut answer)?;
     Ok((answer, meaning))

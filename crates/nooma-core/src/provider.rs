@@ -419,11 +419,13 @@ mod meaning {
             let index = self.index(library)?;
             // No vectors yet: the words answer alone, and the standing says
             // why.
-            let asked = question.words();
-            let Some(index) = index.as_ref().filter(|_| !asked.is_empty()) else {
+            let Some(index) = index.as_ref() else {
                 return hybrid::words(finder, question, limit);
             };
-            let vector = self.read(&asked)?;
+            let vector = match question.needs_model() {
+                true => self.read(&question.words())?,
+                false => Vec::new(),
+            };
             hybrid::search(finder, Some((index, &vector)), question, limit)
         }
 

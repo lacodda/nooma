@@ -1391,8 +1391,12 @@ impl Finder {
     /// How many documents a question has: those that hold every word of it
     /// and are what it asks for, and how many of them were changed after a
     /// moment. What only some of the words or the meaning find is not
-    /// counted: there is always something nearest.
-    pub fn count(&self, question: &Question, since: i64) -> Result<Counted> {
+    /// counted: there is always something nearest - and for the same reason
+    /// there is no number for a question of what is like a document.
+    pub fn count(&self, question: &Question, since: i64) -> Result<Option<Counted>> {
+        if question.likes().next().is_some() {
+            return Ok(None);
+        }
         self.reader.reload().map_err(Error::fulltext)?;
         let searcher = self.reader.searcher();
         let among = self.among(&searcher, question)?;
@@ -1407,7 +1411,7 @@ impl Finder {
                 .iter()
                 .filter(|document| among.holds(&document.path))
                 .for_each(|document| count(document.modified));
-            return Ok(counted);
+            return Ok(Some(counted));
         };
         let query = among.narrow(&self.fields, asked.all.box_clone());
         let holding = self.documents_of(&searcher, &*query)?;
@@ -1416,7 +1420,45 @@ impl Finder {
             .iter()
             .filter(|document| holding.contains(&document.path))
             .for_each(|document| count(document.modified));
-        Ok(counted)
+        Ok(Some(counted))
+    }
+
+    /// The documents a question asks more of, one for each `like:` that
+    /// names one: by the name of its file, with the extension or without, or
+    /// by the end of its path. Of several so called, the one changed last.
+    pub fn examples(&self, question: &Question) -> Result<Vec<PathBuf>> {
+        self.reader.reload().map_err(Error::fulltext)?;
+        let listed = self.listed(&self.reader.searcher())?;
+        let latest = |called: &dyn Fn(&Listed) -> bool| {
+            let found = listed.iter().filter(|document| called(document));
+            found.max_by(|a, b| a.modified.cmp(&b.modified).then_with(|| b.path.cmp(&a.path)))
+        };
+        let mut examples = Vec::new();
+        for name in question.likes() {
+            let whole = latest(&|document| question::ends_path(&document.key, name));
+            let found = whole.or_else(|| {
+                latest(&|document| {
+                    let (folder, file) = document.key.rsplit_once('/').unwrap_or_default();
+                    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+                    question::ends_path(&format!("{folder}/{stem}"), name)
+                })
+            });
+            if let Some(document) = found {
+                let path = PathBuf::from(&document.path);
+                if !examples.contains(&path) {
+                    examples.push(path);
+                }
+            }
+        }
+        Ok(examples)
+    }
+
+    /// The files that link to a document, as the index names them.
+    #[cfg(feature = "semantic")]
+    pub(crate) fn linkers(&self, path: &Path) -> Result<HashSet<PathBuf>> {
+        let first = self.chunk_at(&self.reader.searcher(), path, 1)?;
+        let linkers = first.map(|(_, chunk)| all_text(&chunk, self.fields.linkers)).unwrap_or_default();
+        Ok(linkers.into_iter().map(PathBuf::from).collect())
     }
 
     /// Which documents a question is asked of, as the index stands now.
@@ -1436,6 +1478,16 @@ impl Finder {
                 .filter(|document| question.admits(document.kind, document.modified, &document.key))
                 .map(|document| document.path.clone());
             among.only = Some(asked.collect());
+        }
+        // Beside a document to find more of, the words are what the found
+        // must hold: the order is by likeness, not by them.
+        if question.likes().next().is_some()
+            && let Some(asked) = Asked::read(searcher, &self.fields, question)?
+        {
+            let holding = self.documents_of(searcher, &*asked.all)?;
+            if let Some(only) = &mut among.only {
+                only.retain(|path| holding.contains(path));
+            }
         }
         // A document that says what is refused in one chunk is left out by
         // every other.
@@ -1816,8 +1868,11 @@ fn add_document(writer: &IndexWriter, fields: &Fields, key: &str, entry: &FileEn
     for title in backlink_titles {
         shared.extend(names::names(title));
     }
-    for chunk in &doc.chunks {
+    for (at, chunk) in doc.chunks.iter().enumerate() {
         let mut out = TantivyDocument::default();
+        for linker in entry.backlinks.iter().filter(|_| at == 0) {
+            out.add_text(fields.linkers, linker);
+        }
         let mut held = shared.clone();
         held.extend(chunk.headings.iter().flat_map(|heading| names::names(heading)));
         held.extend(names::names(&chunk.text));

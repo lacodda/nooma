@@ -355,6 +355,17 @@ fn operators_narrow_and_an_empty_query_lists_what_changed_last() {
     assert_eq!(paths(&["find", "date:today", "--json"]).len(), 3);
     assert_eq!(paths(&["find", "date:<2020", "--json"]).len(), 0);
 
+    // What is like a document only the vectors know: without them it is said
+    // which document was meant, and what is missing.
+    let like = stdout(&fixture.run(&["find", "like:receipts"]));
+    assert!(
+        like.contains("nothing found like") && like.contains("receipts.md") && like.contains("model fetch"),
+        "{like}"
+    );
+    assert!(stdout(&fixture.run(&["find", "like:nobody"])).contains("no document here is called nobody"));
+    let named = json_of(&fixture.run(&["find", "like:receipts", "--json"]));
+    assert!(named["like"][0].as_str().unwrap().ends_with("receipts.md"));
+
     let text = stdout(&fixture.run(&["find"]));
     assert!(text.contains("Appliance receipts (changed 20"), "{text}");
     assert!(!text.contains("model fetch"), "nothing was looked for, so nothing is missing: {text}");

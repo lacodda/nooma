@@ -27,6 +27,12 @@ A name is told by its shape, not by a list: letters and digits joined by `_ - : 
 
 On 210 names that one document of the private archive holds, most of them typed inside a short question, the answer comes first for 98 in a hundred; before, for 31. The rest is in [ADR 0016](https://github.com/lacodda/nooma/blob/main/docs/adr/0016-names-whole.md).
 
+## Near a whole document
+
+`like:lease.pdf` looks for what is near a document of the library, and a document is many passages. Since v0.19.0 it is looked for by the middle of them: one vector, made of the ones the index already holds, so no model is needed and a report of thirty pages is not judged by its introduction. The passage nearest to that in every other document is its place in the list, and where its row opens.
+
+Which rule finds related documents best was measured on links: 215 notes of the private archive that link to, or are linked from, a few others. By its first page a note had a linked one among the first ten in 68 cases of a hundred; by its middle, in 73. Comparing two documents passage by passage found one or two more in a hundred at best, for a search per passage. The table is in [ADR 0017](https://github.com/lacodda/nooma/blob/main/docs/adr/0017-like-a-document.md).
+
 ## Fresh, a little
 
 A note edited this week is a little more likely to be the one you mean than one untouched for a year. A recently modified document gets up to a tenth more, and the bonus halves every thirty days. A little is the point: freshness settles a near tie between two documents that answer about as well, and does not lift a weak answer over a good one. A clock set wrong, stamping a file in the future, counts as now and no more.

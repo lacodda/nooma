@@ -651,7 +651,7 @@ fn a_search_is_counted_by_what_holds_all_of_it() {
     let (_dir, library) = dated();
     let finder = library.finder().unwrap().unwrap();
     let count = |typed: &str, since: i64| {
-        let counted = finder.count(&nooma_core::Question::read(typed), since).unwrap();
+        let counted = finder.count(&nooma_core::Question::read(typed), since).unwrap().unwrap();
         (counted.found, counted.new)
     };
     let new_year_2025 = 1_735_689_600;
@@ -660,4 +660,6 @@ fn a_search_is_counted_by_what_holds_all_of_it() {
     assert_eq!(count("path:garden", new_year_2025), (3, 2));
     assert_eq!(count("paint", 0), (3, 3), "said twice in one file, counted once");
     assert_eq!(count("lease zeppelin", 0), (0, 0));
+    let nearest = nooma_core::Question::read("like:beds.md");
+    assert!(finder.count(&nearest, 0).unwrap().is_none(), "there is always something nearest");
 }

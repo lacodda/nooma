@@ -409,6 +409,61 @@ fn the_meaning_is_narrowed_as_the_words_are() {
     assert!(ask("descale the kettle type:pdf").is_empty());
 }
 
+/// `like:` puts the documents in order by how near they are to one of the
+/// library, all of it and not its beginning, with no model at hand.
+#[test]
+fn a_document_leads_to_the_ones_that_say_the_same() {
+    let filler = "Nothing of note happened on this page of the diary. ".repeat(60);
+    let diary = format!("# Diary\n\n{filler}\n\n## May\n\nDescaled the kettle with citric acid. See [[bicycle]].\n");
+    let mut notes = notes();
+    notes.push(("diary.md", &diary));
+    notes.push(("old/kettle.txt", "The kettle was bought in a shop on the corner.\n"));
+    let fixture = Fixture::new(&notes);
+    // Of two of one name, the one changed last is meant.
+    let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+    let old = std::fs::File::options().write(true).open(fixture.notes.join("old/kettle.txt")).unwrap();
+    old.set_modified(long_ago).unwrap();
+    let library = fixture.library();
+    library.update_vectors(&mut Hashing::new("hash"), &quiet()).unwrap();
+    let index = library.semantic(&Hashing::new("hash")).unwrap().unwrap();
+    let finder = library.finder().unwrap().unwrap();
+    let ask = |typed: &str| nooma_core::hybrid::search(&finder, Some((&index, &[])), &nooma_core::Question::read(typed), 10).unwrap();
+    let names = |typed: &str| -> Vec<String> {
+        let hits = ask(typed).hits;
+        hits.iter()
+            .map(|row| row.hit.path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
+    };
+
+    let answer = ask("like:kettle.md");
+    assert_eq!(answer.examples, [fixture.notes.join("kettle.md")]);
+    assert_eq!(answer.hits.len(), 5, "all but the document itself");
+    assert_eq!(names("like:kettle.md"), names("like:Kettle"), "the extension may be left out, and the case");
+    assert_eq!(ask("like:old/kettle").examples, [fixture.notes.join("old/kettle.txt")]);
+
+    // The words beside it must be held; the operators narrow as ever.
+    assert_eq!(names("like:kettle.md citric"), ["diary.md"]);
+    assert_eq!(names("like:kettle.md type:txt"), ["kettle.txt"]);
+    assert!(!names("like:kettle.md -citric").contains(&"diary.md".to_string()));
+
+    // A link either way is said, and only a link.
+    let linked = |typed: &str| -> Vec<String> {
+        let hits = ask(typed).hits;
+        let linked = hits.iter().filter(|row| row.linked);
+        linked.map(|row| row.hit.title.clone()).collect()
+    };
+    assert_eq!(linked("like:diary.md"), ["Bicycle"]);
+    assert_eq!(linked("like:bicycle.md"), ["Diary"]);
+    assert!(linked("like:kettle.md").is_empty());
+
+    // Between two of them, and of one that is not there.
+    assert_eq!(ask("like:kettle.md like:bicycle.md").hits.len(), 4);
+    let nobody = ask("like:nobody.md");
+    assert!(nobody.examples.is_empty() && nobody.hits.is_empty());
+    let without = nooma_core::hybrid::words(&finder, &nooma_core::Question::read("like:kettle.md"), 10).unwrap();
+    assert!(without.hits.is_empty() && without.examples.len() == 1, "no vectors, no likeness");
+}
+
 fn query(text: &str, expect: &str, group: &str) -> EvalQuery {
     EvalQuery {
         query: text.to_string(),
