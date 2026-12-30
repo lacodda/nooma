@@ -170,13 +170,11 @@ fn an_answer_in_another_language_leads_what_is_off_the_subject() {
         vectors
     };
     let languages = ["en", "ru", "es"];
-    let read: Vec<(Vec<Vec<f32>>, Vec<Vec<f32>>)> = languages
-        .iter()
-        .map(|language| (read(language, "question", Role::Query), read(language, "answer", Role::Passage)))
-        .collect();
+    let questions = languages.map(|language| read(language, "question", Role::Query));
+    let answers = languages.map(|language| read(language, "answer", Role::Passage));
     let cosine = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>();
-    for (asked, (questions, own)) in languages.iter().zip(&read) {
-        for (answered, (_, answers)) in languages.iter().zip(&read) {
+    for ((asked, questions), own) in languages.iter().zip(&questions).zip(&answers) {
+        for (answered, answers) in languages.iter().zip(&answers) {
             let mrr = questions
                 .iter()
                 .enumerate()
