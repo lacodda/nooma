@@ -15,7 +15,7 @@ Each half is asked for thirty documents at the least, more than are shown: a doc
 
 When no document holds every word of the question, the words take the documents holding some of them, and the list says so. For a question asked in words the answer does not use, those are the documents that share a word with it and nothing else - a tower crane for a dripping tap, *кран* both. Ranked like the rest, they push the document the meaning found down and out of sight.
 
-So what the words add for a document is weighed by how much of the question its chunk holds, squared: all of it counts fully, half of it a quarter, one word of six next to nothing. A chunk that holds the whole question - a code, a name, a phrase - still leads what the meaning merely put first.
+So what the words add for a document is weighed by how much of the question its chunk holds, squared: all of it counts fully, half of it a quarter. Less than half moves nothing the meaning has put in order - since v0.19.0 such a document keeps the place the meaning gave it, and one the words alone found so comes after all of those. A chunk that holds the whole question - a code, a name, a phrase - still leads what the meaning merely put first.
 
 Words that most of the library holds - *the*, *for*, *и* - are left out of both the weaker search and the count: on their own they match nearly every document, and holding them says nothing. Which words those are, the library counts for itself, a word at a time; there is no list of stop words per language to keep.
 

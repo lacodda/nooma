@@ -24,9 +24,15 @@
 //! Ranked like the rest, they push the document the meaning found down and
 //! out of sight. So the words' share of a document is weighed by how much of
 //! the question its chunk holds, squared: all of it counts fully, half of it a
-//! quarter, one word in six next to nothing. Measured on both query sets, this
-//! is what kept the answer among the first ten where the questions cross
-//! languages, and it cost nothing where they do not.
+//! quarter. Measured on both query sets, this is what kept the answer among
+//! the first ten where the questions cross languages, and it cost nothing
+//! where they do not.
+//!
+//! Less than half of it moves nothing the meaning put in order. A question
+//! asked in one language and answered in the other has decoys in its own: the
+//! meaning finds them too, a little below the answer, and two words of six
+//! were enough to lift them over it. Such a document keeps the place the
+//! meaning gave it, and one the words alone found so comes after all of those.
 //!
 //! # Fresh, a little
 //!
@@ -65,6 +71,14 @@ const K: f32 = 8.0;
 /// How much a place in the words' list weighs against the same place in the
 /// meaning's, for a chunk that holds the whole question.
 const WORDS: f32 = 1.5;
+
+/// The least share of a question whose words move a document among those the
+/// meaning found.
+const HALF: f32 = 0.5;
+
+/// What is left of the words' say below that: nothing beside a place in the
+/// meaning's list, and enough to keep what the words alone found in order.
+const ASIDE: f32 = 0.01;
 
 /// How much more a document edited just now weighs than an old one.
 const FRESH: f64 = 0.1;
@@ -168,6 +182,8 @@ pub fn fuse(words: Matched, meaning: Vec<Hit>, now: i64, limit: usize) -> Answer
         from_words: 0.0,
         from_meaning: 0.0,
     };
+    // With no meaning to put in order, the words are all the order there is.
+    let alone = meaning.is_empty();
     for (i, found) in words.hits.into_iter().enumerate() {
         let place = Place {
             rank: i + 1,
@@ -175,7 +191,8 @@ pub fn fuse(words: Matched, meaning: Vec<Hit>, now: i64, limit: usize) -> Answer
             share: Some(found.share),
         };
         let entry = entries.entry(found.hit.path.clone()).or_insert_with(blank);
-        entry.from_words = WORDS * found.share * found.share / (K + place.rank as f32);
+        let say = if alone || found.share >= HALF { 1.0 } else { ASIDE };
+        entry.from_words = say * WORDS * found.share * found.share / (K + place.rank as f32);
         entry.words = Some((place, found.hit));
     }
     for (i, hit) in meaning.into_iter().enumerate() {
@@ -402,6 +419,27 @@ mod tests {
         );
         assert_eq!(order(&answer), ["tap", "crane"]);
         assert!(!answer.all_words);
+    }
+
+    /// The question is in one language and its answer in the other: a note in
+    /// the question's own holds two words of five of it, and the meaning puts
+    /// that note third. It stays third.
+    #[test]
+    fn less_than_half_a_question_moves_nothing_the_meaning_ordered() {
+        let meaning = || vec![old("answer"), old("near"), old("decoy")];
+        let answer = fuse(words(&[(old("decoy"), 0.4), (old("words only"), 0.4)], false), meaning(), NOW, 10);
+        assert_eq!(order(&answer), ["answer", "near", "decoy", "words only"]);
+        // Half of it is a reason.
+        let answer = fuse(words(&[(old("decoy"), 0.5)], false), meaning(), NOW, 10);
+        assert_eq!(order(&answer), ["decoy", "answer", "near"]);
+    }
+
+    /// Without the meaning a small share is all there is to order by.
+    #[test]
+    fn the_words_alone_keep_their_order() {
+        let answer = fuse(words(&[(old("z"), 0.4), (old("a"), 0.2)], false), Vec::new(), NOW, 10);
+        assert_eq!(order(&answer), ["z", "a"]);
+        assert!(answer.hits[0].hit.score > 0.01, "{}", answer.hits[0].hit.score);
     }
 
     /// And a chunk that holds the whole question - a code, a name - wins

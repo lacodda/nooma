@@ -114,10 +114,10 @@ fn the_model_finds_a_document_by_meaning_in_either_language() {
     // not push the answer the meaning found out of the first three: that is
     // what weighing them by how much of the question they hold is for. Within
     // a language and for keywords it answers first, as either half alone
-    // does; across languages the decoy that shares a word with the question
-    // may stand above the answer, not far above (0.56 en→ru, 0.46 ru→en, and
-    // 0.13, 0.24 with the language left in).
-    assert!(hybrid.overall.mrr >= 0.7, "hybrid MRR {:.2}", hybrid.overall.mrr);
+    // does; across languages it answers nearly as the meaning alone (0.60
+    // en→ru, 0.79 ru→en): a decoy that shares less than half the question's
+    // words is not lifted over it. While it was, 0.56 and 0.46.
+    assert!(hybrid.overall.mrr >= 0.8, "hybrid MRR {:.2}", hybrid.overall.mrr);
     assert!(hybrid.overall.mrr > words.overall.mrr);
     assert!(hybrid.overall.hit_at_3 >= 0.95, "hybrid hit@3 {:.2}", hybrid.overall.hit_at_3);
     for group in ["ru→ru", "en→en", "keywords"] {
@@ -126,7 +126,8 @@ fn the_model_finds_a_document_by_meaning_in_either_language() {
     }
     for group in ["ru→en", "en→ru"] {
         let m = hybrid.groups[group];
-        assert!(m.mrr >= 0.4, "hybrid, {group}: MRR {:.2}", m.mrr);
+        assert!(m.mrr >= 0.5, "hybrid, {group}: MRR {:.2}", m.mrr);
+        assert!(m.mrr >= meaning.groups[group].mrr - 0.1, "hybrid, {group}: MRR {:.2}", m.mrr);
     }
 }
 

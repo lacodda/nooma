@@ -1,7 +1,7 @@
 # 0007 — One list: reciprocal rank fusion, weighed by how much of the question the words hold
 
 Date: 2026-10-08
-Status: accepted
+Status: accepted; a share under a half was taken out of the ranking in v0.19.0, see the end
 
 ## Context
 
@@ -60,3 +60,22 @@ Negative:
 - A share is computed for each fallback hit by analyzing its chunk: tens of microseconds per hit.
 - Across languages the list is as weak as its halves; that is v0.9.0.
 - The constants were fitted on 102 questions. They are measured again whenever chunking, the analyzer or the model changes.
+
+## 2026-12-30: less than half moves nothing
+
+The square was meant to make a word in common next to nothing, and between places in the meaning's list next to nothing is enough: with `k` 8 the second place is a tenth behind the first, and two words of six, squared and weighed, add more than that. A question answered in the other language has its decoys in its own, the meaning finds them just below the answer, and the words lifted them over it.
+
+So a chunk that holds less than half of the question keeps the place the meaning gave its document. Documents the words alone found so are ordered among themselves and come after all the meaning's; with no meaning to put in order - no model, no vectors - the words order the list as before.
+
+Scored on the recorded answers of both sets, a frozen copy of the private archive among them:
+
+| | Before | After |
+| --- | --- | --- |
+| Synthetic set, one list: MRR | 0.755 | **0.849** |
+| - English about Russian | 0.56 | **0.60** |
+| - Russian about English | 0.46 | **0.79** |
+| Private archive, one list: MRR | 0.447 | 0.445 |
+| - among the first ten | 0.63 | **0.66** |
+| 210 names: MRR | 0.988 | 0.988 |
+
+From 0.45 to 0.55 of the question the answers are the same within a few thousandths; at 0.6 the private archive begins to lose Russian questions about Russian notes, 0.445 to 0.431. What is left of the words' weight below the half - a hundredth, a tenth, nothing - does not matter.
