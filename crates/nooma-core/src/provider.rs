@@ -247,25 +247,18 @@ impl FullText for Folder {
 
 #[cfg(feature = "semantic")]
 mod meaning {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Mutex, MutexGuard};
-    use std::time::{Duration, Instant};
 
     use super::{Folder, Meaning, locked};
-    use crate::embed::{Embedder, Model, OnnxEmbedder, Role};
+    use crate::embed::{Embedder, Model as _, OnnxEmbedder, Role};
     use crate::error::Result;
     use crate::hybrid::{self, Answer};
+    use crate::lending::Lending;
     use crate::library::{Finder, Hit, Library, Progress, indexing_threads};
     use crate::model::ModelSpec;
-    use crate::neutral::LanguageAxes;
     use crate::question::Question;
     use crate::vectors::SemanticIndex;
     use crate::why;
-
-    /// How long a batch of the update waits for searches to finish before
-    /// it goes on regardless: searches asked without a pause must not stop
-    /// the vectors from ever being computed.
-    const YIELD_LIMIT: Duration = Duration::from_secs(2);
 
     impl Folder {
         /// Answer by meaning too, with the model nooma uses, when it is in
@@ -284,113 +277,18 @@ mod meaning {
         /// Answer by meaning too, with this embedder.
         pub fn with_embedder(mut self, embedder: Box<dyn Embedder + Send>) -> Self {
             self.reading = Some(Reading {
-                model: Described::of(&*embedder),
-                embedder: Mutex::new(embedder),
+                lending: Lending::of(embedder),
                 index: Mutex::new(None),
-                searching: AtomicUsize::new(0),
             });
             self
-        }
-    }
-
-    /// A model's identity, copied out: the index is opened and the vectors'
-    /// store named while the model itself is busy reading.
-    #[derive(Debug, Clone)]
-    struct Described {
-        id: String,
-        recipe: String,
-        dimensions: usize,
-        language: Option<LanguageAxes>,
-    }
-
-    impl Described {
-        fn of(model: &dyn Embedder) -> Self {
-            Self {
-                id: model.model_id().to_string(),
-                recipe: model.recipe(),
-                dimensions: model.dimensions(),
-                language: model.language().cloned(),
-            }
-        }
-    }
-
-    impl Model for Described {
-        fn model_id(&self) -> &str {
-            &self.id
-        }
-
-        fn recipe(&self) -> String {
-            self.recipe.clone()
-        }
-
-        fn dimensions(&self) -> usize {
-            self.dimensions
-        }
-
-        fn language(&self) -> Option<&LanguageAxes> {
-            self.language.as_ref()
         }
     }
 
     /// The half by meaning of a [`Folder`]: the model, shared between the
     /// update and the searches, and the index kept open.
     pub(super) struct Reading {
-        model: Described,
-        embedder: Mutex<Box<dyn Embedder + Send>>,
+        lending: Lending,
         index: Mutex<Option<SemanticIndex>>,
-        /// Searches that want the model now.
-        searching: AtomicUsize,
-    }
-
-    /// One search counted, until it is dropped - returned or failed.
-    struct Searching<'a>(&'a AtomicUsize);
-
-    impl<'a> Searching<'a> {
-        fn count(searching: &'a AtomicUsize) -> Self {
-            searching.fetch_add(1, Ordering::AcqRel);
-            Self(searching)
-        }
-    }
-
-    impl Drop for Searching<'_> {
-        fn drop(&mut self) {
-            self.0.fetch_sub(1, Ordering::AcqRel);
-        }
-    }
-
-    /// The model as the update sees it: borrowed a batch at a time and given
-    /// back between, when a waiting search takes it.
-    struct Lent<'a>(&'a Reading);
-
-    impl Model for Lent<'_> {
-        fn model_id(&self) -> &str {
-            self.0.model.model_id()
-        }
-
-        fn recipe(&self) -> String {
-            self.0.model.recipe()
-        }
-
-        fn dimensions(&self) -> usize {
-            self.0.model.dimensions()
-        }
-
-        fn language(&self) -> Option<&LanguageAxes> {
-            self.0.model.language()
-        }
-    }
-
-    impl Embedder for Lent<'_> {
-        fn embed(&mut self, texts: &[&str], role: Role) -> Result<Vec<Vec<f32>>> {
-            // A mutex need not be fair: without this the update would take
-            // the model again the moment it gave it back, batch after batch,
-            // and the search would wait for all of them.
-            let asked = Instant::now();
-            while self.0.searching.load(Ordering::Acquire) > 0 && asked.elapsed() < YIELD_LIMIT {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            locked(&self.0.embedder).embed(texts, role)
-        }
     }
 
     impl Reading {
@@ -398,20 +296,19 @@ mod meaning {
         fn index(&self, library: &Library) -> Result<MutexGuard<'_, Option<SemanticIndex>>> {
             let mut kept = locked(&self.index);
             if kept.as_ref().is_none_or(|index| !index.is_current()) {
-                *kept = library.semantic(&self.model)?;
+                *kept = library.semantic(self.lending.model())?;
             }
             Ok(kept)
         }
 
-        /// A query as the model reads it. The search is counted before the
-        /// model is asked for, so the update sees it waiting.
+        /// A query as the model reads it.
         fn read(&self, query: &str) -> Result<Vec<f32>> {
-            let _counted = Searching::count(&self.searching);
-            Ok(locked(&self.embedder).embed(&[query], Role::Query)?.pop().unwrap_or_default())
+            let _counted = self.lending.search();
+            Ok(self.lending.read(query, Role::Query)?.unwrap_or_default())
         }
 
         pub(super) fn update(&self, library: &Library, progress: &(dyn Fn(Progress) + Sync)) -> Result<usize> {
-            let report = library.update_vectors(&mut Lent(self), progress)?;
+            let report = library.update_vectors(&mut self.lending.lent(), progress)?;
             Ok(report.embedded)
         }
 
@@ -435,14 +332,15 @@ mod meaning {
                 return Ok(false);
             };
             let vector = self.read(&Question::read(query).words())?;
-            let _counted = Searching::count(&self.searching);
-            why::explain(finder, index, &mut **locked(&self.embedder), &vector, hit)
+            let _counted = self.lending.search();
+            let told = self.lending.with(|embedder| why::explain(finder, index, embedder, &vector, hit))?;
+            Ok(told.unwrap_or(false))
         }
 
         pub(super) fn standing(&self, library: &Library) -> Result<Meaning> {
             let index = self.index(library)?;
             Ok(Meaning {
-                model: self.model.id.clone(),
+                model: self.lending.model().model_id().to_string(),
                 ready: index.is_some(),
                 behind: index.as_ref().map_or(0, SemanticIndex::behind),
             })

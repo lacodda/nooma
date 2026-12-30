@@ -36,12 +36,10 @@ use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use nooma_core::document::DocKind;
-use nooma_core::embed::OnnxEmbedder;
-use nooma_core::library::indexing_threads;
 use nooma_core::model::ModelSpec;
 use nooma_core::{
-    Answer, Embedder, Finder, Health, LanguageAxes, Library, Model, Pace, Passage, Preview, Progress, Question, Ranked, Role, Scope, SemanticIndex, Status,
-    UpdateReport, VectorReport, Watcher, background, hybrid, why,
+    Answer, Embedder, Finder, Health, Lending, Library, Pace, Passage, Preview, Progress, Question, Ranked, Role, Scope, SemanticIndex, Status, UpdateReport,
+    VectorReport, Watcher, background, hybrid, why,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager as _, State};
@@ -57,34 +55,23 @@ const MAX_RESULTS: usize = 50;
 /// at the place reads on from there.
 const MAX_AROUND: usize = 60;
 
-/// The longest the background update steps aside for searches before it takes
-/// the model anyway: a guard against a count that never falls, not a pace.
-const YIELD_LIMIT: Duration = Duration::from_secs(5);
-
 /// How long after the last whole update the window coming into focus asks
 /// for another: what a watcher can miss - a burst too large for it, a share
 /// that does not report, a drive plugged back in - is caught when the person
 /// comes back to search, at the cost of a walk.
 const FRESHEN_AFTER: Duration = Duration::from_secs(120);
 
-/// A model, as the window keeps it: loaded once, shared by the background
-/// update and every search.
-type Kept = Box<dyn Embedder + Send>;
-
 /// Where the library and the model live, what is kept open between
 /// searches, and what is running.
 pub struct AppState {
     root: Option<PathBuf>,
+    /// Where the models are; none when the machine has no place for them.
     models: Option<PathBuf>,
     /// Opened on the first search and kept: opening costs more than a search.
     finder: Mutex<Option<Finder>>,
-    /// The model, loaded on first need.
-    embedder: Mutex<Option<Kept>>,
-    /// Searches waiting for the model, or using it. The background update
-    /// lets them go first between batches: a mutex need not be fair - on
-    /// macOS it is not - and an update that takes the model straight back
-    /// starved a search for batch after batch.
-    searching: AtomicUsize,
+    /// The model, loaded on first need and shared by the background update
+    /// and every search.
+    lending: Lending,
     /// The vector index, kept for searching and read again when an update
     /// has replaced it on disk.
     meaning: Mutex<Option<SemanticIndex>>,
@@ -232,27 +219,30 @@ impl AppState {
     /// must not touch the real one. Models likewise, from `NOOMA_MODELS`.
     pub fn new() -> Self {
         let dir = |name: &str| std::env::var_os(name).filter(|dir| !dir.is_empty()).map(PathBuf::from);
-        Self::with(dir("NOOMA_STORE"), dir("NOOMA_MODELS"), None)
+        Self::with(dir("NOOMA_STORE"), dir("NOOMA_MODELS"))
     }
 
     /// A library in a given directory, for tests.
     pub fn at(root: impl Into<PathBuf>) -> Self {
-        Self::with(Some(root.into()), None, None)
+        Self::with(Some(root.into()), None)
     }
 
     /// A library in a given directory searched by a given model, for tests
     /// that need no model on disk.
-    pub fn with_model(root: impl Into<PathBuf>, embedder: Kept) -> Self {
-        Self::with(Some(root.into()), None, Some(embedder))
+    pub fn with_model(root: impl Into<PathBuf>, embedder: Box<dyn Embedder + Send>) -> Self {
+        Self {
+            lending: Lending::of(embedder),
+            ..Self::at(root)
+        }
     }
 
-    fn with(root: Option<PathBuf>, models: Option<PathBuf>, embedder: Option<Kept>) -> Self {
+    fn with(root: Option<PathBuf>, models: Option<PathBuf>) -> Self {
+        let models = models.or_else(|| nooma_core::model::default_models_dir().ok());
         Self {
             root,
+            lending: Lending::from_disk(ModelSpec::default_model(), models.clone()),
             models,
             finder: Mutex::new(None),
-            embedder: Mutex::new(embedder),
-            searching: AtomicUsize::new(0),
             meaning: Mutex::new(None),
             computing: Mutex::new(None),
             again: AtomicBool::new(false),
@@ -278,53 +268,11 @@ impl AppState {
         library.map_err(|e| e.to_string())
     }
 
-    fn models_dir(&self) -> Result<PathBuf, String> {
-        match &self.models {
-            Some(dir) => Ok(dir.clone()),
-            None => nooma_core::model::default_models_dir().map_err(|e| e.to_string()),
-        }
-    }
-
-    /// The model the window searches with: the one loaded, or the catalogue's.
-    fn spec(&self) -> &'static ModelSpec {
-        ModelSpec::default_model()
-    }
-
-    /// Whether there is a model to run: one given, or one on disk.
-    fn has_model(&self) -> bool {
-        let given = self.embedder.lock().is_ok_and(|kept| kept.is_some());
-        given || self.models_dir().is_ok_and(|dir| self.spec().missing(&dir).is_empty())
-    }
-
-    /// The model's identity - id, recipe, length - without loading it.
-    fn model(&self) -> Described {
-        match self.embedder.lock().ok().as_ref().and_then(|kept| kept.as_ref()) {
-            Some(embedder) => Described::of(embedder.as_ref()),
-            None => Described::of(self.spec()),
-        }
-    }
-
-    /// Run something with the model, loading it first if it is on disk and
-    /// not loaded yet; `None` when there is no model.
-    fn with_embedder<T>(&self, run: impl FnOnce(&mut dyn Embedder) -> Result<T, String>) -> Result<Option<T>, String> {
-        let mut held = self.embedder.lock().map_err(|_| "the model is poisoned".to_string())?;
-        if held.is_none() {
-            let dir = self.models_dir()?;
-            if !self.spec().missing(&dir).is_empty() {
-                return Ok(None);
-            }
-            let loaded = OnnxEmbedder::load(self.spec(), &dir, indexing_threads()).map_err(|e| e.to_string())?;
-            *held = Some(Box::new(loaded));
-        }
-        let embedder = held.as_mut().expect("loaded above");
-        run(embedder.as_mut()).map(Some)
-    }
-
     /// The kept vector index, read again if an update replaced it.
     fn meaning_index(&self, library: &Library) -> Result<MutexGuard<'_, Option<SemanticIndex>>, String> {
         let mut kept = self.meaning.lock().map_err(|_| "the vector index is poisoned".to_string())?;
         if kept.as_ref().is_none_or(|index| !index.is_current()) {
-            *kept = library.semantic(&self.model()).map_err(|e| e.to_string())?;
+            *kept = library.semantic(self.lending.model()).map_err(|e| e.to_string())?;
         }
         Ok(kept)
     }
@@ -333,102 +281,6 @@ impl AppState {
 impl Default for AppState {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-/// One search counted in [`AppState::searching`], until it is dropped -
-/// returned or failed.
-struct Searching<'a>(&'a AtomicUsize);
-
-impl<'a> Searching<'a> {
-    fn count(searching: &'a AtomicUsize) -> Self {
-        searching.fetch_add(1, Ordering::AcqRel);
-        Self(searching)
-    }
-}
-
-impl Drop for Searching<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::AcqRel);
-    }
-}
-
-/// A model's identity, copied out so the index can be opened while the
-/// model itself is busy computing vectors.
-#[derive(Debug, Clone)]
-struct Described {
-    id: String,
-    recipe: String,
-    dimensions: usize,
-    /// The directions its vectors are compared without: the graph the
-    /// window builds and searches is in the space the command line's is.
-    language: Option<LanguageAxes>,
-}
-
-impl Described {
-    fn of(model: &dyn Model) -> Self {
-        Self {
-            id: model.model_id().to_string(),
-            recipe: model.recipe(),
-            dimensions: model.dimensions(),
-            language: model.language().cloned(),
-        }
-    }
-}
-
-impl Model for Described {
-    fn model_id(&self) -> &str {
-        &self.id
-    }
-
-    fn recipe(&self) -> String {
-        self.recipe.clone()
-    }
-
-    fn dimensions(&self) -> usize {
-        self.dimensions
-    }
-
-    fn language(&self) -> Option<&LanguageAxes> {
-        self.language.as_ref()
-    }
-}
-
-/// The kept model as the background update sees it: borrowed one batch at a
-/// time and given back between, when a waiting search takes it.
-struct Shared<'a> {
-    state: &'a AppState,
-    model: Described,
-}
-
-impl Model for Shared<'_> {
-    fn model_id(&self) -> &str {
-        self.model.model_id()
-    }
-
-    fn recipe(&self) -> String {
-        self.model.recipe()
-    }
-
-    fn dimensions(&self) -> usize {
-        self.model.dimensions()
-    }
-
-    fn language(&self) -> Option<&LanguageAxes> {
-        self.model.language()
-    }
-}
-
-impl Embedder for Shared<'_> {
-    fn embed(&mut self, texts: &[&str], role: Role) -> nooma_core::Result<Vec<Vec<f32>>> {
-        let asked = Instant::now();
-        while self.state.searching.load(Ordering::Acquire) > 0 && asked.elapsed() < YIELD_LIMIT {
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        self.state
-            .with_embedder(|embedder| embedder.embed(texts, role).map_err(|e| e.to_string()))
-            .map_err(nooma_core::Error::Embedding)?
-            .ok_or_else(|| nooma_core::Error::Embedding("the model is gone".to_string()))
     }
 }
 
@@ -524,7 +376,7 @@ pub async fn similar(state: State<'_, AppState>, text: String, limit: Option<usi
 pub fn meaning_in(state: &AppState, text: &str, role: Role, limit: Option<usize>) -> Result<Option<Found>, String> {
     // Counted from the first line: asking whether there is a model, and
     // which, takes the model's lock as much as reading the query does.
-    let _counted = Searching::count(&state.searching);
+    let _counted = state.lending.search();
     let started = Instant::now();
     let limit = limit.unwrap_or(MAX_RESULTS).min(MAX_RESULTS);
     // What the model reads of a query is its words: `type:pdf` says nothing
@@ -536,7 +388,7 @@ pub fn meaning_in(state: &AppState, text: &str, role: Role, limit: Option<usize>
     };
     // A document to find more of was read when it was indexed.
     let known = role == Role::Query && question.likes().next().is_some();
-    if !known && (read.trim().is_empty() || !state.has_model()) {
+    if !known && (read.trim().is_empty() || !state.lending.is_here()) {
         return Ok(None);
     }
     let library = state.library()?;
@@ -547,10 +399,7 @@ pub fn meaning_in(state: &AppState, text: &str, role: Role, limit: Option<usize>
     }
     let vector = match known {
         true => Some(Vec::new()),
-        false => state.with_embedder(|embedder| {
-            let mut vectors = embedder.embed(&[&read], role).map_err(|e| e.to_string())?;
-            Ok(vectors.pop().unwrap_or_default())
-        })?,
+        false => state.lending.read(&read, role).map_err(|e| e.to_string())?,
     };
     let Some(vector) = vector else { return Ok(None) };
     let kept = state.meaning_index(&library)?;
@@ -587,12 +436,12 @@ pub async fn explain(state: State<'_, AppState>, text: String, passage: bool, pa
 pub fn explain_in(state: &AppState, text: &str, role: Role, path: &Path, line: u32) -> Result<Option<Explained>, String> {
     // A search like any other, for the background update: it waits for the
     // model as one does.
-    let _counted = Searching::count(&state.searching);
+    let _counted = state.lending.search();
     let read = match role {
         Role::Query => Question::read(text).words(),
         Role::Passage => text.to_string(),
     };
-    if read.trim().is_empty() || !state.has_model() {
+    if read.trim().is_empty() || !state.lending.is_here() {
         return Ok(None);
     }
     let library = state.library()?;
@@ -605,10 +454,11 @@ pub fn explain_in(state: &AppState, text: &str, role: Role, path: &Path, line: u
     let Some(mut hit) = finder.chunks(&[(path.to_path_buf(), line)]).map_err(|e| e.to_string())?.pop().flatten() else {
         return Ok(None);
     };
-    let told = state.with_embedder(|embedder| {
-        let vector = embedder.embed(&[&read], role).map_err(|e| e.to_string())?.pop().unwrap_or_default();
-        why::explain(finder, index, embedder, &vector, &mut hit).map_err(|e| e.to_string())
-    })?;
+    let told = state.lending.with(|embedder| {
+        let vector = embedder.embed(&[&read], role)?.pop().unwrap_or_default();
+        why::explain(finder, index, embedder, &vector, &mut hit)
+    });
+    let told = told.map_err(|e| e.to_string())?;
     Ok(match (told, hit.closest) {
         (Some(true), Some(closest)) => Some(Explained {
             fragment: hit.fragment,
@@ -794,7 +644,7 @@ pub fn update_vectors(app: AppHandle) -> bool {
 /// See [`update_vectors`].
 pub fn start_vectors(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
-    if !state.has_model() {
+    if !state.lending.is_here() {
         return false;
     }
     if !begin_vectors(&state) {
@@ -858,11 +708,11 @@ fn end_vectors(state: &AppState) {
 /// before each batch as `hold` says.
 pub fn vectors_in(state: &AppState, emit: &(dyn Fn(Progress) + Sync), hold: &(dyn Fn() + Sync)) -> Result<VectorReport, String> {
     let library = state.library()?;
-    // Loaded here, off the page's thread, if no search has loaded it yet.
-    let Some(model) = state.with_embedder(|embedder| Ok(Described::of(&*embedder)))? else {
+    // Loaded here, off the page's thread, if no search has loaded it yet:
+    // with nothing to compute, the first search still finds it ready.
+    if state.lending.with(|_| Ok(())).map_err(|e| e.to_string())?.is_none() {
         return Err("the model is not on this machine".to_string());
-    };
-    let mut shared = Shared { state, model };
+    }
     let record = |progress: Progress| {
         if let Ok(mut computing) = state.computing.lock()
             && computing.is_some()
@@ -875,7 +725,7 @@ pub fn vectors_in(state: &AppState, emit: &(dyn Fn(Progress) + Sync), hold: &(dy
         record(progress);
         throttled(progress);
     };
-    let result = library.update_vectors_paced(&mut shared, Pace::background(&progress, hold));
+    let result = library.update_vectors_paced(&mut state.lending.lent(), Pace::background(&progress, hold));
     match result {
         Ok(report) => Ok(report),
         Err(nooma_core::Error::Busy) => Err("busy".to_string()),
@@ -908,7 +758,7 @@ pub fn meaning_status(state: State<'_, AppState>) -> Result<MeaningStatus, Strin
 }
 
 pub fn meaning_status_of(state: &AppState) -> Result<MeaningStatus, String> {
-    let spec = state.spec();
+    let spec = ModelSpec::default_model();
     let library = state.library()?;
     let (passages, behind) = match state.meaning_index(&library)?.as_ref() {
         Some(index) => (Some(index.len()), index.behind()),
@@ -917,7 +767,7 @@ pub fn meaning_status_of(state: &AppState) -> Result<MeaningStatus, String> {
     Ok(MeaningStatus {
         model: spec.id,
         bytes: spec.bytes(),
-        present: state.has_model(),
+        present: state.lending.is_here(),
         fetching: state.fetching.load(Ordering::Acquire),
         passages,
         behind,
@@ -946,16 +796,13 @@ pub fn fetch_model(app: AppHandle, state: State<'_, AppState>) -> Result<bool, S
     if state.fetching.swap(true, Ordering::AcqRel) {
         return Ok(false);
     }
-    let dir = match state.models_dir() {
-        Ok(dir) => dir,
-        Err(error) => {
-            state.fetching.store(false, Ordering::Release);
-            return Err(error);
-        }
+    let Some(dir) = state.models.clone() else {
+        state.fetching.store(false, Ordering::Release);
+        return Err("this machine has no data directory to keep a model in".to_string());
     };
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
-        let spec = state.spec();
+        let spec = ModelSpec::default_model();
         let total = spec.bytes();
         // Bytes of the files finished before the current one.
         let mut before = 0u64;
@@ -1104,6 +951,8 @@ pub fn indexed_path(state: &AppState, path: &Path) -> Result<PathBuf, String> {
 
 #[cfg(test)]
 mod tests {
+    use nooma_core::{LanguageAxes, Model};
+
     use super::*;
 
     fn library_with(notes: &Path) -> (tempfile::TempDir, AppState) {
@@ -1472,56 +1321,6 @@ The espresso grinder sits on the left. Wipe the drip tray on Fridays. Descale th
                 .unwrap()
                 .is_none()
         );
-    }
-
-    /// A search counted as waiting holds the background update off the model
-    /// until it is done: the hand-over does not rest on the mutex being fair.
-    #[test]
-    fn the_background_update_steps_aside_for_a_waiting_search() {
-        let notes = tempfile::tempdir().unwrap();
-        let (_store, state) = library_with_model(notes.path(), Duration::ZERO);
-        let model = Described {
-            id: "hash".to_string(),
-            recipe: "hash".to_string(),
-            dimensions: 64,
-            language: None,
-        };
-        state.searching.fetch_add(1, Ordering::AcqRel);
-        let done = AtomicBool::new(false);
-        std::thread::scope(|scope| {
-            let background = scope.spawn(|| {
-                let mut shared = Shared { state: &state, model };
-                shared.embed(&["a passage"], Role::Passage).unwrap();
-                done.store(true, Ordering::Release);
-            });
-            std::thread::sleep(Duration::from_millis(300));
-            assert!(!done.load(Ordering::Acquire), "the update took the model while a search waited");
-            state.searching.fetch_sub(1, Ordering::AcqRel);
-            background.join().unwrap();
-        });
-        assert!(done.load(Ordering::Acquire));
-    }
-
-    /// And a search is counted from the moment it asks for the model until
-    /// it is done with it - including while it waits.
-    #[test]
-    fn a_search_is_counted_while_it_waits_for_the_model() {
-        let notes = tempfile::tempdir().unwrap();
-        std::fs::write(notes.path().join("kettle.md"), "# Kettle\n\nDescale the kettle with citric acid.\n").unwrap();
-        let (_store, state) = library_with_model(notes.path(), Duration::ZERO);
-        vectors_in(&state, &|_| {}, &|| {}).unwrap();
-        let held = state.embedder.lock().unwrap();
-        std::thread::scope(|scope| {
-            let search = scope.spawn(|| meaning_in(&state, "descale kettle", Role::Query, None).unwrap());
-            let asked = Instant::now();
-            while state.searching.load(Ordering::Acquire) == 0 && asked.elapsed() < Duration::from_secs(2) {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            assert_eq!(state.searching.load(Ordering::Acquire), 1, "a search waiting for the model is not counted");
-            drop(held);
-            assert!(search.join().unwrap().is_some());
-        });
-        assert_eq!(state.searching.load(Ordering::Acquire), 0, "a search done is not counted");
     }
 
     /// The background update holds the model one batch at a time, so a

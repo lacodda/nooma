@@ -88,5 +88,5 @@ both would point one of them at the other's files.
   `head`.
 - A commit that only changed a file's mode now names that file, as git does.
   Before, the comparison was of contents alone.
-- The window still carries its own copy of the lending mechanism. Moving it
-  onto `provider` is a refactoring of its own.
+- The window carried its own copy of the lending mechanism until v0.19.0. Both
+  are `lending` now.

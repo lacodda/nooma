@@ -27,6 +27,8 @@ pub mod hybrid;
 pub mod incremental;
 pub mod index;
 pub mod lang;
+#[cfg(feature = "semantic")]
+pub mod lending;
 pub mod library;
 pub mod model;
 mod names;
@@ -67,6 +69,8 @@ pub use hybrid::{Answer, Duplicate, Place, Ranked};
 pub use incremental::Update;
 pub use index::{FileIndex, Import, RepoIndex, Revision, Symbol, SymbolKind};
 pub use lang::Language;
+#[cfg(feature = "semantic")]
+pub use lending::Lending;
 pub use library::{
     Finder, Guessed, Health, Hit, Library, Matched, Pace, Passage, Preview, Progress, Scope, Skipped, Source, Status, Unrecognized, UpdateReport, WordHit,
 };
