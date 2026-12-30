@@ -2,6 +2,45 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.19.0] - 2026-12-30
+
+### Bug Fixes
+- Do not call what is like a document a miss of its words
+- Give nested pieces of an excerpt keys of their own
+
+### Build
+- Update serde_json to 1.0.157
+- Update serde to 1.0.230
+- Take the fixed css-what and domutils
+
+### CI
+- Publish lacodda-ocr from the tag
+- Check a push by what it can have broken
+
+### Documentation
+- Take the picture again from v0.18.0
+- Names, operators and similar documents, and the model measured again
+
+### Features
+- Find a name whole, whatever is typed around it
+- Keep a decoy in the question's language below the answer
+- Find an answer across Spanish as across Russian
+- Narrow a search by type, date and path
+- Keep a search under a name
+- Find the documents nearest to one of the library
+
+### Refactoring
+- Share one model between searches and updates in one place
+
+### Testing
+- Read each language into a list of its own
+
+### Breaking Changes
+
+the index format is 9. The full-text index is built
+again at the first update, about half a minute for a thousand
+documents; the vectors stay.
+
 ## [0.18.0] - 2026-12-05
 
 ### Features
