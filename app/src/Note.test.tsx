@@ -1,5 +1,5 @@
 import { render } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Mark } from '@/lib/marks'
 import { Note, NoteLine } from '@/Note'
 
@@ -106,5 +106,14 @@ describe('NoteLine', () => {
     const { container } = render(<NoteLine text={text} marks={marksOf(text, 'degrees')} />)
     expect(container.textContent).toBe('Below five degrees')
     expect([...container.querySelectorAll('mark')].map((mark) => mark.textContent)).toEqual(['degrees'])
+  })
+
+  it('gives the pieces of a quote, a callout and a footnote keys of their own', () => {
+    const complaints = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const texts = ['Vents open.\n\n> Quoted once.\n>\n> Quoted twice.', 'Vents open.\n\n> [!warning]\n> Frost tonight.\n>\n> Close them.', 'Vents open.[^1]\n\n[^1]: By hand.']
+    for (const text of texts) render(<NoteLine text={text} marks={[]} />)
+    const said = complaints.mock.calls.map((call) => String(call[0]))
+    complaints.mockRestore()
+    expect(said).toEqual([])
   })
 })

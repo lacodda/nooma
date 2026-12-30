@@ -345,12 +345,14 @@ function joined(parts: readonly ReactNode[]): ReactNode[] {
   )
 }
 
-/** The blocks of a passage as the pieces of one line, in order. */
-function pieces(nodes: readonly RootContent[], context: Context): ReactNode[] {
-  return nodes.flatMap((node, index) => piecesOf(node, context, index))
+/** The blocks of a passage as the pieces of one line, in order. The pieces of
+ * a block inside another stand beside the outer ones, so a key says the whole
+ * way to its block. */
+function pieces(nodes: readonly RootContent[], context: Context, within = ''): ReactNode[] {
+  return nodes.flatMap((node, index) => piecesOf(node, context, `${within}${index}`))
 }
 
-function piecesOf(node: RootContent, context: Context, key: number): ReactNode[] {
+function piecesOf(node: RootContent, context: Context, key: string): ReactNode[] {
   switch (node.type) {
     case 'paragraph':
       return [<span key={key}>{phrasing(node.children, context)}</span>]
@@ -362,14 +364,14 @@ function piecesOf(node: RootContent, context: Context, key: number): ReactNode[]
       ]
     case 'blockquote': {
       const callout = calloutOf(node)
-      if (callout === null) return pieces(node.children, context)
+      if (callout === null) return pieces(node.children, context, `${key}.`)
       const title = callout.title ?? callout.type.charAt(0).toUpperCase() + callout.type.slice(1)
       return [
         <span key={key} data-callout={callout.type} className="font-semibold">
           {title}
         </span>,
         ...(callout.body === null ? [] : [<span key={`${key}-body`}>{phrasing(callout.body.children, context)}</span>]),
-        ...pieces(node.children.slice(1), context),
+        ...pieces(node.children.slice(1), context, `${key}.`),
       ]
     }
     case 'list':
@@ -387,7 +389,7 @@ function piecesOf(node: RootContent, context: Context, key: number): ReactNode[]
         </code>,
       ]
     case 'footnoteDefinition':
-      return pieces(node.children, context)
+      return pieces(node.children, context, `${key}.`)
     default:
       // A rule, raw HTML and a link's definition have no words of the note.
       return []
