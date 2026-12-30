@@ -85,6 +85,9 @@ pub struct Fields {
     pub links: Field,
     /// The titles of the notes that link to this document.
     pub backlinks: Field,
+    /// The names the chunk holds in any of the fields above, each whole: see
+    /// [`crate::names`].
+    pub names: Field,
     /// How many notes link to this document: a signal, not text.
     pub backlink_count: Field,
     /// The 1-based line the chunk starts on: fast, so a file's chunks are
@@ -124,6 +127,7 @@ impl Fields {
             tags: builder.add_text_field("tags", stored.clone()),
             links: builder.add_text_field("links", stored.clone()),
             backlinks: builder.add_text_field("backlinks", stored),
+            names: builder.add_text_field("names", STRING),
             backlink_count: builder.add_u64_field("backlink_count", FAST),
             line: builder.add_u64_field("line", STORED | INDEXED | FAST),
             page: builder.add_u64_field("page", STORED),
@@ -147,6 +151,7 @@ impl Fields {
             tags: get("tags")?,
             links: get("links")?,
             backlinks: get("backlinks")?,
+            names: get("names")?,
             backlink_count: get("backlink_count")?,
             line: get("line")?,
             page: get("page")?,

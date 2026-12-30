@@ -473,6 +473,61 @@ fn an_answer_says_whether_its_hits_hold_every_word() {
 /// nobody wrote came back as the notes that share its "the". Such a word is
 /// left out when the words are taken one by one.
 #[test]
+fn a_name_is_found_among_words_the_answer_does_not_use() {
+    // The decoys hold every piece of the name, in their titles too, and more
+    // of the question's other words than the answer does.
+    let (_dir, library) = library_of(&[
+        (
+            "batch",
+            "# Batch days\n\nThe app sends at most seven days in one batch; the limit is there for a slow line.\n",
+        ),
+        ("max.md", "# The app's max\n\nWhat the limit of days is, and where a batch is set.\n"),
+        ("settings.md", "# Settings\n\nRead at the start: `APP_MAX_BATCH_DAYS`, `APP_COLOUR`.\n"),
+        ("other.md", "# Colours\n\nPaint and paper.\n"),
+    ]);
+    let answer = library.search("what limit of days does APP_MAX_BATCH_DAYS set in a batch", 10).unwrap();
+    assert!(!answer.all_words);
+    assert_eq!(answer.hits[0].hit.title, "Settings", "{:?}", answer.hits);
+    assert!(answer.hits[0].share > 0.9, "holding the name is holding the question: {}", answer.hits[0].share);
+    assert!(answer.hits[1..].iter().all(|hit| hit.share < 0.9), "{:?}", answer.hits);
+}
+
+#[test]
+fn a_code_is_found_by_its_beginning() {
+    let (_dir, library) = library_of(&[
+        ("log.md", "# Log\n\nThe crash came with 2c724f8b91d0 and went with the next one.\n"),
+        ("key.md", "# Keys\n\nThe old one is 63:18:39:a0:5d:5e:00:11.\n"),
+        ("other.md", "# Colours\n\nPaint and paper.\n"),
+    ]);
+    assert_eq!(found(&library, "what broke in 2c724f8"), ["log.md"]);
+    assert_eq!(found(&library, "whose key is 63:18:39:A0:5D"), ["key.md"]);
+}
+
+#[test]
+fn a_colon_or_an_apostrophe_is_not_an_order() {
+    let (_dir, library) = library_of(&[
+        ("path.md", "# Paths\n\nIt is `std::path::Path` that holds them, and it doesn't own a thing.\n"),
+        ("error.md", "# A dead printer\n\nError: no such device. Turn it off and on.\n"),
+        ("other.md", "# Colours\n\nPaint and paper.\n"),
+    ]);
+    assert_eq!(found(&library, "std::path::Path"), ["path.md"]);
+    assert_eq!(found(&library, "Error: no such device"), ["error.md"]);
+    assert_eq!(found(&library, "doesn't own"), ["path.md"]);
+    assert_eq!(found(&library, "Ошибка: printer"), ["error.md"]);
+}
+
+#[test]
+fn a_phrase_is_kept_and_a_refused_word_keeps_a_document_out() {
+    let (_dir, library) = library_of(&[
+        ("a.md", "# First\n\nThe steam wand leaks at the joint.\n"),
+        ("b.md", "# Second\n\nThe wand of a steam iron is called something else; it leaks too.\n"),
+    ]);
+    assert_eq!(found(&library, "\"steam wand\" leaks"), ["a.md"]);
+    assert_eq!(found(&library, "leaks -iron"), ["a.md"]);
+    assert_eq!(found(&library, "-iron"), Vec::<String>::new(), "a refusal alone asks for nothing");
+}
+
+#[test]
 fn a_word_most_chunks_hold_finds_nothing_on_its_own() {
     let (_dir, library) = library_of(&[
         ("kettle.md", "The kettle needs descaling.\n"),

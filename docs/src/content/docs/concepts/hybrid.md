@@ -19,6 +19,14 @@ So what the words add for a document is weighed by how much of the question its 
 
 Words that most of the library holds - *the*, *for*, *и* - are left out of both the weaker search and the count: on their own they match nearly every document, and holding them says nothing. Which words those are, the library counts for itself, a word at a time; there is no list of stop words per language to keep.
 
+## A name is one word
+
+`APP_MAX_BATCH_DAYS`, `e4:5f:01:00:9c:be`, `src/pages/main.ts`, an order's number: cut into words the way prose is, a name is a handful of scraps that any page may hold. So since v0.19.0 each is indexed whole beside its words, and a chunk that says the name you typed comes first, whatever else is in the question - *what does APP_MAX_BATCH_DAYS do* finds the page that lists the setting, not the ones about batches and days. What finding a name is worth is its rarity: one that a single note holds decides the answer, `readme.md` hardly moves it.
+
+A name is told by its shape, not by a list: letters and digits joined by `_ - : . / \ @ +`, a code that mixes the two, a number of five digits and more. Words joined by a hyphen - *read-only* - are words. A code that nothing holds whole is looked for by its beginning, from seven characters: the short form of a commit, the first pairs of a key's fingerprint.
+
+On 210 names that one document of the private archive holds, most of them typed inside a short question, the answer comes first for 98 in a hundred; before, for 31. The rest is in [ADR 0016](https://github.com/lacodda/nooma/blob/main/docs/adr/0016-names-whole.md).
+
 ## Fresh, a little
 
 A note edited this week is a little more likely to be the one you mean than one untouched for a year. A recently modified document gets up to a tenth more, and the bonus halves every thirty days. A little is the point: freshness settles a near tie between two documents that answer about as well, and does not lift a weak answer over a good one. A clock set wrong, stamping a file in the future, counts as now and no more.

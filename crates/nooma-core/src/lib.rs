@@ -11,6 +11,7 @@
 //!
 //! [`rigger`]: https://github.com/lacodda/rigger
 
+mod asked;
 pub mod background;
 pub mod copies;
 pub mod document;
@@ -28,6 +29,7 @@ pub mod index;
 pub mod lang;
 pub mod library;
 pub mod model;
+mod names;
 pub mod neutral;
 pub mod ocr;
 pub mod pdf;

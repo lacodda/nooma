@@ -58,15 +58,17 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use tantivy::collector::{DocSetCollector, TopDocs};
-use tantivy::query::{Query, QueryParser, TermQuery};
+use tantivy::query::{Query, TermQuery};
 use tantivy::schema::{IndexRecordOption, OwnedValue, Value};
 use tantivy::snippet::SnippetGenerator;
 use tantivy::{DocAddress, DocId, Index, IndexWriter, Score, SegmentReader, TantivyDocument, Term};
 
+use crate::asked::Asked;
 use crate::copies::Print;
 use crate::document::{self, DocKind, Document};
 use crate::error::{Error, Result};
 use crate::fulltext::{self, Fields};
+use crate::names;
 use crate::reading::{self, Unread, Why};
 
 /// The format of `sources.json`.
@@ -103,7 +105,10 @@ pub const SOURCES_FORMAT_VERSION: u32 = 1;
 ///
 /// 8: every chunk carries its document's print, by which copies of one text
 /// are told for one row of an answer (see [`crate::copies`]).
-pub const FULLTEXT_FORMAT_VERSION: u32 = 8;
+///
+/// 9: a chunk is indexed by its names too - `APP_MAX_BATCH_DAYS`,
+/// `bluebell-mini-5` - each one whole beside the words it is cut into.
+pub const FULLTEXT_FORMAT_VERSION: u32 = 9;
 
 /// The nooma that tried a file it could not read: a later one may read it,
 /// or tell it otherwise, so it tries it again.
@@ -1162,7 +1167,7 @@ impl Library {
         }
         let (index, fields) = self.open_index()?;
         let reader = index.reader().map_err(Error::fulltext)?;
-        Ok(Some(Finder { index, fields, reader }))
+        Ok(Some(Finder { fields, reader }))
     }
 }
 
@@ -1253,7 +1258,6 @@ impl Library {
 
 /// An index open for searching.
 pub struct Finder {
-    index: Index,
     fields: Fields,
     reader: tantivy::IndexReader,
 }
@@ -1277,36 +1281,23 @@ impl Finder {
         let searcher = self.reader.searcher();
         let fields = &self.fields;
 
-        let mut parser = QueryParser::for_index(&self.index, fields.searched().iter().map(|(field, _)| *field).collect());
-        for (field, boost) in fields.searched() {
-            parser.set_field_boost(field, boost);
-        }
-        let distinctive = Distinctive::of(&searcher, fields.body, query);
-        let any = parser.parse_query_lenient(&distinctive.query).0;
-        parser.set_conjunction_by_default();
-        let all = parser.parse_query_lenient(query).0;
-
-        let hits = self.collect(&searcher, fields, &*all, limit, None)?;
+        let Some(asked) = Asked::read(&searcher, fields, query)? else {
+            return Ok(Matched::default());
+        };
+        let hits = self.collect(&searcher, fields, &*asked.all, limit, None)?;
         if !hits.is_empty() {
             return Ok(Matched { hits, all_words: true });
         }
         Ok(Matched {
-            hits: self.collect(&searcher, fields, &*any, limit, Some(&distinctive.terms))?,
+            hits: self.collect(&searcher, fields, &*asked.any, limit, Some(&asked))?,
             all_words: false,
         })
     }
 
-    /// The best chunk of each of the first `limit` documents. `terms`, when
-    /// given, are the words a chunk is measured against for its share; without
-    /// them every hit holds all the words, as the query demanded.
-    fn collect(
-        &self,
-        searcher: &tantivy::Searcher,
-        fields: &Fields,
-        query: &dyn Query,
-        limit: usize,
-        terms: Option<&BTreeSet<String>>,
-    ) -> Result<Vec<WordHit>> {
+    /// The best chunk of each of the first `limit` documents. `asked`, when
+    /// given, is what a chunk's share is measured against; without it every
+    /// hit holds all the words, as the query demanded.
+    fn collect(&self, searcher: &tantivy::Searcher, fields: &Fields, query: &dyn Query, limit: usize, asked: Option<&Asked>) -> Result<Vec<WordHit>> {
         // Several chunks of one document can outrank every chunk of the next,
         // so more are fetched than will be shown.
         let fetch = limit.saturating_mul(8).saturating_add(32);
@@ -1340,7 +1331,7 @@ impl Finder {
             } else {
                 (snippet.fragment().to_string(), snippet.highlighted().to_vec())
             };
-            let share = terms.map_or(1.0, |terms| share_held(&doc, fields, terms));
+            let share = asked.map_or(1.0, |asked| asked.share(&doc, fields, searcher.num_docs()));
             hits.push(WordHit {
                 hit: Hit {
                     path: PathBuf::from(path),
@@ -1439,7 +1430,8 @@ impl Finder {
         let Some(at) = place_of(&chunks, line) else { return Ok(None) };
         let first = at.saturating_sub(before);
         let last = at.saturating_add(after).min(chunks.len() - 1);
-        let terms = query.map(|query| Distinctive::of(&searcher, fields.body, query).terms).unwrap_or_default();
+        let asked = query.map(|query| Asked::read(&searcher, fields, query)).transpose()?.flatten();
+        let terms = asked.map(|asked| asked.telling).unwrap_or_default();
         let mut passages = Vec::with_capacity(last - first + 1);
         let mut named = None;
         for (_, address) in &chunks[first..=last] {
@@ -1564,71 +1556,6 @@ fn modified_of(doc: &TantivyDocument, fields: &Fields) -> i64 {
     first_u64(doc, fields.modified).and_then(|n| i64::try_from(n).ok()).unwrap_or(0)
 }
 
-/// Every term the analyzer makes of a text.
-fn terms_of(analyzer: &mut tantivy::tokenizer::TextAnalyzer, text: &str, into: &mut BTreeSet<String>) {
-    let mut stream = analyzer.token_stream(text);
-    while stream.advance() {
-        into.insert(stream.token().text.clone());
-    }
-}
-
-/// The words of a query that say something about it.
-///
-/// When no document holds every word, the search takes any word - and a word
-/// nearly every chunk holds, *the*, *for*, *и*, then matches nearly every
-/// document: a question of eight words where one is missing everywhere came
-/// back as the notes that share its *the*. Such words are left out of that
-/// search, and out of the count of how much of the question a chunk holds.
-/// It is a judgement the library makes of itself, by counting, rather than a
-/// list of stop words per language. A query made of nothing else is kept
-/// whole; a word with syntax in it - a code, a quote - is never left out.
-struct Distinctive {
-    /// The query without its common words.
-    query: String,
-    /// The terms of what is left, as the index holds them.
-    terms: BTreeSet<String>,
-}
-
-impl Distinctive {
-    fn of(searcher: &tantivy::Searcher, body: tantivy::schema::Field, query: &str) -> Self {
-        let chunks = searcher.num_docs();
-        let mut analyzer = fulltext::analyzer();
-        let mut common = |word: &str| {
-            let word = word.trim_end_matches([',', '.', ';', '!', '?', '…']);
-            if word.is_empty() || !word.chars().all(char::is_alphanumeric) {
-                return false;
-            }
-            let mut terms = BTreeSet::new();
-            terms_of(&mut analyzer, word, &mut terms);
-            !terms.is_empty()
-                && terms.iter().all(|term| {
-                    let held = searcher.doc_freq(&Term::from_field_text(body, term)).unwrap_or(0);
-                    held * 2 > chunks
-                })
-        };
-        let kept: Vec<&str> = query.split_whitespace().filter(|word| !common(word)).collect();
-        let query = if kept.is_empty() { query.to_string() } else { kept.join(" ") };
-        let mut terms = BTreeSet::new();
-        terms_of(&mut fulltext::analyzer(), &query, &mut terms);
-        Self { query, terms }
-    }
-}
-
-/// The share of these terms a chunk holds, in any field a query searches.
-fn share_held(doc: &TantivyDocument, fields: &Fields, terms: &BTreeSet<String>) -> f32 {
-    if terms.is_empty() {
-        return 1.0;
-    }
-    let mut analyzer = fulltext::analyzer();
-    let mut held = BTreeSet::new();
-    for (field, _) in fields.searched() {
-        for value in doc.get_all(field).filter_map(|v| v.as_str()) {
-            terms_of(&mut analyzer, value, &mut held);
-        }
-    }
-    terms.iter().filter(|term| held.contains(*term)).count() as f32 / terms.len() as f32
-}
-
 fn print_of(doc: &TantivyDocument, fields: &Fields) -> Option<Print> {
     doc.get_first(fields.print).and_then(|value| value.as_bytes()).and_then(Print::from_bytes)
 }
@@ -1652,8 +1579,22 @@ fn opening(body: &str) -> String {
 
 fn add_document(writer: &IndexWriter, fields: &Fields, key: &str, entry: &FileEntry, doc: &Document, backlink_titles: &[&str]) -> Result<usize> {
     let print = Print::of(doc).map(|print| print.to_bytes());
+    // What the document is called by holds for each of its chunks.
+    let mut shared = names::names(&doc.title);
+    for said in doc.aliases.iter().chain(&doc.tags).chain(&doc.links) {
+        shared.extend(names::names(said));
+    }
+    for title in backlink_titles {
+        shared.extend(names::names(title));
+    }
     for chunk in &doc.chunks {
         let mut out = TantivyDocument::default();
+        let mut held = shared.clone();
+        held.extend(chunk.headings.iter().flat_map(|heading| names::names(heading)));
+        held.extend(names::names(&chunk.text));
+        for name in &held {
+            out.add_text(fields.names, name);
+        }
         out.add_text(fields.path, key);
         out.add_text(fields.kind, entry.kind.name());
         out.add_text(fields.title, &doc.title);
