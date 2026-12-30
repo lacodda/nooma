@@ -507,7 +507,7 @@ impl Accented {
         Self {
             id,
             language: Some(LanguageAxes {
-                set: "stand-in".to_string(),
+                sets: vec!["stand-in".to_string()],
                 recipe: id.to_string(),
                 axes: vec![axis],
             }),

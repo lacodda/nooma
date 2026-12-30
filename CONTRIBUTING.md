@@ -76,7 +76,7 @@ Add fixtures to `crates/nooma-core/tests/extraction.rs` for every kind the new l
 
 ## A model's language
 
-Vectors are compared without the language they were written in: two directions per model, measured on the English-Russian pairs in `crates/nooma-core/data/parallel-en-ru.json` and kept in `crates/nooma-core/data/axes/<model>.json` (ADR 0008). When the pairs change, a model's recipe changes, or a model is added whose language should be taken out, measure it again with the model on disk:
+Vectors are compared without the language they were written in: three directions per model, two measured on the English-Russian pairs in `crates/nooma-core/data/parallel-en-ru.json`, one on the English-Spanish pairs beside them, and kept in `crates/nooma-core/data/axes/<model>.json` (ADR 0008). When the pairs change, a model's recipe changes, or a model is added whose language should be taken out, measure it again with the model on disk:
 
 ```
 cargo run --release -p nooma-core --features semantic --example language_axes -- multilingual-e5-small

@@ -356,19 +356,19 @@ mod tests {
         assert!(ModelSpec::find(DEFAULT_MODEL).is_some());
     }
 
-    /// The directions kept for a model are the ones the parallel set and the
+    /// The directions kept for a model are the ones the parallel sets and the
     /// model's recipe give today: a pair edited, or a prefix changed, and the
     /// catalogue would remove a language it no longer measures. The answer is
     /// to run the `language_axes` example again.
     #[test]
-    fn every_model_s_language_was_measured_on_this_set_with_this_recipe() {
+    fn every_model_s_language_was_measured_on_these_sets_with_this_recipe() {
         use crate::Model as _;
-        use crate::neutral::{AXES, ParallelSet};
-        let set = ParallelSet::parse(include_str!("../data/parallel-en-ru.json")).unwrap();
+        use crate::neutral::{AXES, languages};
+        let sets: Vec<String> = languages().iter().map(|(set, _)| set.hash()).collect();
         assert!(ModelSpec::default_model().language_axes().is_some(), "the default model's language is measured");
         for spec in MODELS {
             let Some(axes) = spec.language_axes() else { continue };
-            assert_eq!(axes.set, set.hash(), "{}: measured on another parallel set", spec.id);
+            assert_eq!(axes.sets, sets, "{}: measured on other parallel sets", spec.id);
             assert_eq!(axes.recipe, spec.recipe(), "{}: measured with another recipe", spec.id);
             assert_eq!(axes.axes.len(), AXES, "{}", spec.id);
             for (i, a) in axes.axes.iter().enumerate() {

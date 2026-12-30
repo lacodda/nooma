@@ -1,0 +1,425 @@
+{
+ "about": "One question and one answer to it on each of thirty subjects, in three languages, written for nooma. None of it is in the parallel sets the model's language is measured on.",
+ "subjects": [
+  {
+   "en": {
+    "question": "how do I stop the tap dripping",
+    "answer": "The kitchen faucet drips because the rubber washer is worn; replace it and tighten the nut."
+   },
+   "ru": {
+    "question": "как остановить капающий кран",
+    "answer": "Кухонный смеситель подтекает из-за стёртой прокладки: замените её и подтяните гайку."
+   },
+   "es": {
+    "question": "cómo paro el goteo del grifo",
+    "answer": "La llave de la cocina gotea porque la junta de goma está gastada; cámbiala y aprieta la tuerca."
+   }
+  },
+  {
+   "en": {
+    "question": "when should tomatoes be planted out",
+    "answer": "Seedlings go into the bed in late May, once night frosts are over."
+   },
+   "ru": {
+    "question": "когда высаживать помидоры",
+    "answer": "Рассаду переносят на грядку в конце мая, когда пройдут ночные заморозки."
+   },
+   "es": {
+    "question": "cuándo trasplantar los tomates",
+    "answer": "Las plántulas pasan al bancal a finales de mayo, cuando terminan las heladas nocturnas."
+   }
+  },
+  {
+   "en": {
+    "question": "how to back up the database",
+    "answer": "Every night a dump is written to the second disk and kept for fourteen days."
+   },
+   "ru": {
+    "question": "как сделать копию базы данных",
+    "answer": "Каждую ночь дамп пишется на второй диск и хранится четырнадцать дней."
+   },
+   "es": {
+    "question": "cómo hacer una copia de la base de datos",
+    "answer": "Cada noche se escribe un volcado en el segundo disco y se guarda catorce días."
+   }
+  },
+  {
+   "en": {
+    "question": "what to take on a hike",
+    "answer": "Pack a raincoat, a map, matches, a first-aid kit and two litres of water."
+   },
+   "ru": {
+    "question": "что взять в поход",
+    "answer": "Положите дождевик, карту, спички, аптечку и два литра воды."
+   },
+   "es": {
+    "question": "qué llevar a una excursión",
+    "answer": "Mete un impermeable, un mapa, cerillas, un botiquín y dos litros de agua."
+   }
+  },
+  {
+   "en": {
+    "question": "how much is the rent",
+    "answer": "The tenant pays 540 a month for the flat, by the fifth day."
+   },
+   "ru": {
+    "question": "сколько стоит аренда",
+    "answer": "Жилец платит за квартиру 540 в месяц, до пятого числа."
+   },
+   "es": {
+    "question": "cuánto cuesta el alquiler",
+    "answer": "El inquilino paga 540 al mes por el piso, antes del día cinco."
+   }
+  },
+  {
+   "en": {
+    "question": "why does the car not start in the cold",
+    "answer": "A weak battery loses half its charge below minus ten; warm it up or replace it."
+   },
+   "ru": {
+    "question": "почему машина не заводится в мороз",
+    "answer": "Слабый аккумулятор теряет половину заряда ниже минус десяти; согрейте его или замените."
+   },
+   "es": {
+    "question": "por qué no arranca el coche con frío",
+    "answer": "Una batería débil pierde la mitad de su carga por debajo de diez bajo cero; caliéntala o cámbiala."
+   }
+  },
+  {
+   "en": {
+    "question": "how to calm a crying baby",
+    "answer": "Swaddle the infant, rock gently and keep the room dark and quiet."
+   },
+   "ru": {
+    "question": "как успокоить плачущего младенца",
+    "answer": "Запеленайте малыша, мягко покачивайте, в комнате держите темноту и тишину."
+   },
+   "es": {
+    "question": "cómo calmar a un bebé que llora",
+    "answer": "Envuelve al recién nacido, mécelo con suavidad y deja la habitación oscura y en silencio."
+   }
+  },
+  {
+   "en": {
+    "question": "which bread needs no kneading",
+    "answer": "Mix flour, water, salt and a pinch of yeast in the evening and bake in a hot pot in the morning."
+   },
+   "ru": {
+    "question": "какой хлеб не надо месить",
+    "answer": "Вечером смешайте муку, воду, соль и щепотку дрожжей, утром пеките в раскалённой кастрюле."
+   },
+   "es": {
+    "question": "qué pan no hay que amasar",
+    "answer": "Por la noche mezcla harina, agua, sal y una pizca de levadura, y por la mañana hornéalo en una olla caliente."
+   }
+  },
+  {
+   "en": {
+    "question": "how to deploy a new version",
+    "answer": "Tag the commit, wait for the pipeline to go green and restart the service on the server."
+   },
+   "ru": {
+    "question": "как выкатить новую версию",
+    "answer": "Поставьте тег на коммит, дождитесь зелёного конвейера и перезапустите службу на сервере."
+   },
+   "es": {
+    "question": "cómo desplegar una versión nueva",
+    "answer": "Etiqueta el commit, espera a que el pipeline esté en verde y reinicia el servicio en el servidor."
+   }
+  },
+  {
+   "en": {
+    "question": "what helps with back pain",
+    "answer": "Short walks and stretching twice a day help the lower back more than lying down."
+   },
+   "ru": {
+    "question": "что помогает от боли в спине",
+    "answer": "Короткие прогулки и растяжка дважды в день помогают пояснице больше, чем лежание."
+   },
+   "es": {
+    "question": "qué ayuda con el dolor de espalda",
+    "answer": "Los paseos cortos y los estiramientos dos veces al día alivian la zona lumbar más que estar tumbado."
+   }
+  },
+  {
+   "en": {
+    "question": "how to choose a telescope",
+    "answer": "For a beginner the mirror's diameter matters more than magnification: take 130 mm or more."
+   },
+   "ru": {
+    "question": "как выбрать телескоп",
+    "answer": "Новичку диаметр зеркала важнее увеличения: берите от 130 мм."
+   },
+   "es": {
+    "question": "cómo elegir un telescopio",
+    "answer": "Para empezar importa más el diámetro del espejo que los aumentos: elige 130 mm o más."
+   }
+  },
+  {
+   "en": {
+    "question": "what was agreed at the meeting",
+    "answer": "We decided to move the launch to March and hire a second designer."
+   },
+   "ru": {
+    "question": "о чём договорились на встрече",
+    "answer": "Решили перенести запуск на март и взять второго дизайнера."
+   },
+   "es": {
+    "question": "qué se acordó en la reunión",
+    "answer": "Decidimos pasar el lanzamiento a marzo y contratar a un segundo diseñador."
+   }
+  },
+  {
+   "en": {
+    "question": "how to wash a wool sweater",
+    "answer": "By hand in cool water with a mild soap; dry it flat on a towel."
+   },
+   "ru": {
+    "question": "как стирать шерстяной свитер",
+    "answer": "Руками в прохладной воде с мягким мылом; сушить разложенным на полотенце."
+   },
+   "es": {
+    "question": "cómo lavar un jersey de lana",
+    "answer": "A mano, en agua fresca y con jabón suave; sécalo extendido sobre una toalla."
+   }
+  },
+  {
+   "en": {
+    "question": "why did the program slow down",
+    "answer": "A missing index made every request read the whole table; adding it cut the time from 4 s to 20 ms."
+   },
+   "ru": {
+    "question": "почему программа стала тормозить",
+    "answer": "Без индекса каждый запрос читал всю таблицу; с ним время упало с 4 с до 20 мс."
+   },
+   "es": {
+    "question": "por qué se volvió lento el programa",
+    "answer": "Faltaba un índice y cada consulta leía toda la tabla; al añadirlo el tiempo bajó de 4 s a 20 ms."
+   }
+  },
+  {
+   "en": {
+    "question": "how to get a visa",
+    "answer": "Bring the passport, two photos and a bank statement to the consulate; the answer takes ten days."
+   },
+   "ru": {
+    "question": "как получить визу",
+    "answer": "Принесите в консульство паспорт, две фотографии и выписку из банка; ответ через десять дней."
+   },
+   "es": {
+    "question": "cómo conseguir el visado",
+    "answer": "Lleva al consulado el pasaporte, dos fotos y un extracto bancario; responden en diez días."
+   }
+  },
+  {
+   "en": {
+    "question": "how often to water a cactus",
+    "answer": "Once in three weeks in summer and almost never in winter; wet roots rot."
+   },
+   "ru": {
+    "question": "как часто поливать кактус",
+    "answer": "Летом раз в три недели, зимой почти никогда: мокрые корни гниют."
+   },
+   "es": {
+    "question": "cada cuánto se riega un cactus",
+    "answer": "En verano una vez cada tres semanas y en invierno casi nunca; las raíces mojadas se pudren."
+   }
+  },
+  {
+   "en": {
+    "question": "what makes a good photo at night",
+    "answer": "A tripod, a long exposure and a low sensitivity keep the dark sky free of noise."
+   },
+   "ru": {
+    "question": "как хорошо снять ночью",
+    "answer": "Штатив, длинная выдержка и низкая чувствительность оставляют тёмное небо без шума."
+   },
+   "es": {
+    "question": "cómo hacer una buena foto de noche",
+    "answer": "Un trípode, una exposición larga y una sensibilidad baja dejan el cielo oscuro sin ruido."
+   }
+  },
+  {
+   "en": {
+    "question": "how to teach a dog to sit",
+    "answer": "Hold a treat above its nose, say the word once and reward it the moment it lowers."
+   },
+   "ru": {
+    "question": "как научить собаку сидеть",
+    "answer": "Держите лакомство над носом, скажите слово один раз и наградите, как только она опустится."
+   },
+   "es": {
+    "question": "cómo enseñar a un perro a sentarse",
+    "answer": "Sostén una golosina sobre su nariz, di la palabra una vez y prémialo en cuanto baje."
+   }
+  },
+  {
+   "en": {
+    "question": "where does the money go every month",
+    "answer": "Half of our spending is food and housing; subscriptions quietly take another eighth."
+   },
+   "ru": {
+    "question": "куда уходят деньги каждый месяц",
+    "answer": "Половина трат - еда и жильё; подписки тихо забирают ещё восьмую часть."
+   },
+   "es": {
+    "question": "adónde se va el dinero cada mes",
+    "answer": "La mitad del gasto es comida y vivienda; las suscripciones se llevan otra octava parte sin que se note."
+   }
+  },
+  {
+   "en": {
+    "question": "how to sleep better",
+    "answer": "Go to bed at the same hour, no screens before it, and keep the bedroom at eighteen degrees."
+   },
+   "ru": {
+    "question": "как лучше спать",
+    "answer": "Ложитесь в одно и то же время, без экранов перед сном, в спальне держите восемнадцать градусов."
+   },
+   "es": {
+    "question": "cómo dormir mejor",
+    "answer": "Acuéstate siempre a la misma hora, sin pantallas antes, y deja el dormitorio a dieciocho grados."
+   }
+  },
+  {
+   "en": {
+    "question": "how to connect the printer",
+    "answer": "Hold the wireless button until it blinks, then pick the device in the system settings."
+   },
+   "ru": {
+    "question": "как подключить принтер",
+    "answer": "Держите кнопку беспроводной связи, пока не замигает, затем выберите устройство в настройках системы."
+   },
+   "es": {
+    "question": "cómo conectar la impresora",
+    "answer": "Mantén pulsado el botón inalámbrico hasta que parpadee y elige el aparato en los ajustes del sistema."
+   }
+  },
+  {
+   "en": {
+    "question": "why did the empire fall",
+    "answer": "Heavy taxes, civil wars and raids on the borders wore the state down over two centuries."
+   },
+   "ru": {
+    "question": "почему пала империя",
+    "answer": "Тяжёлые налоги, гражданские войны и набеги на границы истощили государство за два века."
+   },
+   "es": {
+    "question": "por qué cayó el imperio",
+    "answer": "Los impuestos altos, las guerras civiles y las incursiones en las fronteras agotaron el estado en dos siglos."
+   }
+  },
+  {
+   "en": {
+    "question": "how to write a good cover letter",
+    "answer": "Say in three sentences what the company needs and which of your projects shows you can do it."
+   },
+   "ru": {
+    "question": "как написать хорошее сопроводительное письмо",
+    "answer": "Скажите в трёх фразах, что нужно компании и какой ваш проект показывает, что вы это умеете."
+   },
+   "es": {
+    "question": "cómo escribir una buena carta de presentación",
+    "answer": "Di en tres frases qué necesita la empresa y qué proyecto tuyo demuestra que sabes hacerlo."
+   }
+  },
+  {
+   "en": {
+    "question": "how to descale a kettle",
+    "answer": "Boil it with a spoon of citric acid, leave for an hour and rinse twice."
+   },
+   "ru": {
+    "question": "как убрать накипь в чайнике",
+    "answer": "Вскипятите с ложкой лимонной кислоты, оставьте на час и дважды ополосните."
+   },
+   "es": {
+    "question": "cómo quitar la cal del hervidor",
+    "answer": "Hiérvelo con una cucharada de ácido cítrico, déjalo una hora y aclara dos veces."
+   }
+  },
+  {
+   "en": {
+    "question": "what to do if the wallet is stolen",
+    "answer": "Block the cards by phone at once and report the theft to the police the same day."
+   },
+   "ru": {
+    "question": "что делать, если украли кошелёк",
+    "answer": "Сразу заблокируйте карты по телефону и в тот же день заявите о краже в полицию."
+   },
+   "es": {
+    "question": "qué hacer si me roban la cartera",
+    "answer": "Bloquea las tarjetas por teléfono enseguida y denuncia el robo a la policía el mismo día."
+   }
+  },
+  {
+   "en": {
+    "question": "how to learn words faster",
+    "answer": "Repeat each one a day, three days and a week later instead of ten times in a row."
+   },
+   "ru": {
+    "question": "как быстрее учить слова",
+    "answer": "Повторяйте каждое через день, три дня и неделю, а не десять раз подряд."
+   },
+   "es": {
+    "question": "cómo aprender palabras más rápido",
+    "answer": "Repite cada una al día, a los tres días y a la semana, en vez de diez veces seguidas."
+   }
+  },
+  {
+   "en": {
+    "question": "which paint for a damp bathroom",
+    "answer": "Take an acrylic one with an antifungal additive and put it on over a primer."
+   },
+   "ru": {
+    "question": "какая краска для сырой ванной",
+    "answer": "Берите акриловую с противогрибковой добавкой и кладите поверх грунта."
+   },
+   "es": {
+    "question": "qué pintura para un baño húmedo",
+    "answer": "Usa una acrílica con aditivo antimoho y aplícala sobre una imprimación."
+   }
+  },
+  {
+   "en": {
+    "question": "how to tune a guitar",
+    "answer": "From the thickest string: E, A, D, G, B, E; the fifth fret gives the next one's note."
+   },
+   "ru": {
+    "question": "как настроить гитару",
+    "answer": "От самой толстой струны: ми, ля, ре, соль, си, ми; пятый лад даёт ноту следующей."
+   },
+   "es": {
+    "question": "cómo afinar una guitarra",
+    "answer": "Desde la cuerda más gruesa: mi, la, re, sol, si, mi; el quinto traste da la nota de la siguiente."
+   }
+  },
+  {
+   "en": {
+    "question": "when is the warranty over",
+    "answer": "The vacuum cleaner is covered for two years from the day on the receipt, until next August."
+   },
+   "ru": {
+    "question": "когда кончается гарантия",
+    "answer": "Пылесос на гарантии два года со дня в чеке, до следующего августа."
+   },
+   "es": {
+    "question": "cuándo termina la garantía",
+    "answer": "La aspiradora está cubierta dos años desde la fecha del recibo, hasta el próximo agosto."
+   }
+  },
+  {
+   "en": {
+    "question": "how do tides work",
+    "answer": "The Moon pulls the ocean toward itself, so the water rises and falls twice a day."
+   },
+   "ru": {
+    "question": "как устроены приливы",
+    "answer": "Луна притягивает океан, поэтому вода поднимается и опускается дважды в сутки."
+   },
+   "es": {
+    "question": "cómo funcionan las mareas",
+    "answer": "La Luna atrae el océano hacia sí, y por eso el agua sube y baja dos veces al día."
+   }
+  }
+ ]
+}

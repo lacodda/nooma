@@ -11,7 +11,9 @@ A multilingual model places a text by what it says and, apart from that, by the 
 
 ## Taking the language out
 
-A pair of texts that say the same thing in two languages differ in their language and in nothing else. nooma keeps 480 such pairs - queries, sentences, paragraphs and notes on every kind of subject, written for it - and from the differences between the two vectors of each pair finds the directions the model carries its language along. Two stand far above the rest. Before two vectors are compared, both lose their components along those two directions and are scaled back to unit length: what is compared is the meaning that is left.
+A pair of texts that say the same thing in two languages differ in their language and in nothing else. nooma keeps 480 such pairs - queries, sentences, paragraphs and notes on every kind of subject, written for it - and from the differences between the two vectors of each pair finds the directions the model carries its language along. Two stand far above the rest. Before two vectors are compared, both lose their components along those directions and are scaled back to unit length: what is compared is the meaning that is left.
+
+**Spanish has a direction of its own.** A language is not taken out with another: with only the Russian directions gone, a Spanish question still kept to Spanish notes, and had the English answer on top for one subject in six. Since v0.19.0 a third direction, from a hundred pairs of English and Spanish, is taken out too, and the three languages find each other - an English question a Spanish note, a Spanish one a Russian note. Any other language works as the model alone does: within itself, and seldom across.
 
 Two things follow:
 
@@ -28,7 +30,7 @@ A row the meaning alone found in another language than the question's has nothin
 
 Finding the sentence costs the model a read of every sentence of the chunk - from a twentieth of a second for a short one to a quarter for a long one. The window asks after the list is shown, one row at a time, top first, and the row selected does not wait its turn; each row is read once per search. The command line reads the rows it prints before it prints them.
 
-Which language a text is in is told by its words' alphabets, as the full-text half tells them: Cyrillic is Russian, Latin is English, and the alphabet most of the words are written in decides. A Russian note full of English terms is a Russian note.
+Which language a text is in is told by its words' alphabets, as the full-text half tells them: Cyrillic is Russian, Latin is English, and the alphabet most of the words are written in decides. A Russian note full of English terms is a Russian note. Spanish shares its alphabet with English, so a Spanish row in an English search is found and not marked.
 
 ## What it costs, measured
 

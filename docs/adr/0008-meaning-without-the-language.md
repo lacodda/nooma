@@ -66,3 +66,25 @@ Negative:
 - The vector index format goes from 1 to 2: an existing index is rebuilt from the stored vectors on the next update.
 - The parallel set is maintained with the code; changing a pair, or a model's recipe, means measuring that model's language again, and the tests say so.
 - Explaining a row costs the model a read of its chunk's sentences: 60 to 260 ms each on four threads, by the chunk's length.
+
+## 2026-12-30: Spanish, and any language after it
+
+The two directions were found between English and Russian, and nothing was known of a third language. nooma reads pictures in Spanish, so Spanish was measured: thirty subjects written for it, each a question and its answer in English, Russian and Spanish (`tests/meaning/three-languages.json`), the answer in one language ranked against the other twenty-nine subjects in the question's own. MRR:
+
+| Question → answer | As they come | Two directions | With Spanish |
+| --- | --- | --- | --- |
+| English → Russian | 0.23 | 0.74 | 0.74 |
+| Russian → English | 0.24 | 0.74 | 0.74 |
+| English → Spanish | 0.23 | 0.56 | **0.89** |
+| Russian → Spanish | 0.22 | 0.46 | **0.72** |
+| Spanish → English | 0.25 | 0.29 | **0.71** |
+| Spanish → Russian | 0.12 | 0.19 | **0.68** |
+| Within English, Russian, Spanish | 0.86, 0.61, 0.82 | 0.86, 0.64, 0.82 | 0.86, 0.62, 0.81 |
+
+A third language is not taken out with the first two: they hold about a third of the difference between a Spanish text and the English one that says the same. What is left has one direction of its own, three times as strong as the next (singular values 2.9, 0.9, 0.9, 0.8, ...). It is measured on ninety-six pairs, every fifth English text of the first set put into Spanish, after the first two directions are taken out, and kept at right angles to them. Forty-eight pairs give the same direction to 0.99; a second and a third one gained nothing.
+
+Nothing is lost where Spanish is not: the private archive's meaning alone scores 0.384 against 0.376, its answers in the first ten and the synthetic set's every figure are the same.
+
+So a language is a set of pairs and a number of directions, in one list (`neutral::languages`), and the next one is added there: a hundred pairs, and the example run again. The space of the graph changes with it, and the graph is built again from the stored vectors, as before.
+
+A Spanish row in an English search is not marked `another language`: the mark is told by alphabets, and the two share one.

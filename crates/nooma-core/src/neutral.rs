@@ -19,6 +19,13 @@
 //! are compared: a query and a passage are compared in what is left, the
 //! meaning. The pairs live in `data/parallel-en-ru.json`, written for nooma.
 //!
+//! A third language is not taken out with the first two. Spanish beside
+//! English moves along a direction of its own, of which those two hold a
+//! third, and a Spanish question went on finding Spanish notes. One more
+//! direction, from pairs of English and Spanish, takes it out and leaves the
+//! other two as they were: [`languages`] is the list, and a language is added
+//! by a set of pairs, a hundred of them.
+//!
 //! The obvious shortcut - subtracting the average vector of each alphabet -
 //! takes the subject away with the language, because in a real library they
 //! go together: the English documents are manuals, the Russian ones notes.
@@ -35,25 +42,41 @@ use serde::{Deserialize, Serialize};
 use crate::embed::{Embedder, Role, normalize};
 use crate::error::{Error, Result};
 
-/// The directions removed for a model whose language was measured: the two
-/// that stand apart from the rest. One cost a little, four gained nothing,
-/// eight and more began to take the meaning too.
-pub const AXES: usize = 2;
+/// How many directions are removed for all the languages together.
+pub const AXES: usize = 3;
 
-/// Texts that say the same thing in English and in Russian.
+/// The languages taken out of a model's vectors, each as the pairs it is
+/// measured on and how many directions those give, in the order they are
+/// measured: a set gives the directions left once those before it are gone.
+///
+/// Russian has two that stand apart from the rest: one cost a little, four
+/// gained nothing, eight and more began to take the meaning too. Spanish has
+/// one, three times as strong as the next.
+pub fn languages() -> Vec<(ParallelSet, usize)> {
+    [
+        (include_str!("../data/parallel-en-ru.json"), 2),
+        (include_str!("../data/parallel-en-es.json"), 1),
+    ]
+    .into_iter()
+    .map(|(json, count)| (ParallelSet::parse(json).expect("the set built in reads"), count))
+    .collect()
+}
+
+/// Texts that say the same thing in English and in another language.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ParallelSet {
     /// The pairs.
     pub pairs: Vec<Pair>,
 }
 
-/// One text in two languages.
+/// One text in English and in the set's other language.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Pair {
     /// In English.
     pub en: String,
-    /// In Russian.
-    pub ru: String,
+    /// In the other language, under its code.
+    #[serde(alias = "ru", alias = "es")]
+    pub other: String,
 }
 
 impl ParallelSet {
@@ -71,7 +94,7 @@ impl ParallelSet {
     pub fn hash(&self) -> String {
         let mut hasher = blake3::Hasher::new();
         for pair in &self.pairs {
-            for text in [&pair.en, &pair.ru] {
+            for text in [&pair.en, &pair.other] {
                 hasher.update(&(text.len() as u64).to_le_bytes());
                 hasher.update(text.as_bytes());
             }
@@ -84,34 +107,41 @@ impl ParallelSet {
 /// is in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LanguageAxes {
-    /// The parallel set they were measured on, by [`ParallelSet::hash`].
-    pub set: String,
+    /// The parallel sets they were measured on, by [`ParallelSet::hash`], in
+    /// their order.
+    pub sets: Vec<String>,
     /// The recipe of the model they were measured with: see
     /// [`crate::Model::recipe`].
     pub recipe: String,
-    /// Unit vectors at right angles to each other, the strongest first.
+    /// Unit vectors at right angles to each other: each set's directions, the
+    /// strongest first.
     pub axes: Vec<Vec<f32>>,
 }
 
 impl LanguageAxes {
-    /// Measure a model's language on a parallel set: every text read as a
-    /// query and as a passage, since a model with prefixes places the two
-    /// apart, and the strongest `count` directions of the pairs' differences.
-    pub fn measure(embedder: &mut dyn Embedder, set: &ParallelSet, count: usize) -> Result<Self> {
-        let en: Vec<&str> = set.pairs.iter().map(|pair| pair.en.as_str()).collect();
-        let ru: Vec<&str> = set.pairs.iter().map(|pair| pair.ru.as_str()).collect();
-        let mut differences = Vec::with_capacity(set.pairs.len() * 2);
-        for role in [Role::Query, Role::Passage] {
-            let english = embed_all(embedder, &en, role)?;
-            let russian = embed_all(embedder, &ru, role)?;
-            for (e, r) in english.iter().zip(&russian) {
-                differences.push(r.iter().zip(e).map(|(r, e)| f64::from(r - e)).collect::<Vec<f64>>());
+    /// Measure a model's language on parallel sets, as [`languages`] lists
+    /// them: every text read as a query and as a passage, since a model with
+    /// prefixes places the two apart, and the strongest directions of the
+    /// pairs' differences, as many as the set is asked for.
+    pub fn measure(embedder: &mut dyn Embedder, sets: &[(ParallelSet, usize)]) -> Result<Self> {
+        let mut found: Vec<Vec<f64>> = Vec::new();
+        for (set, count) in sets {
+            let en: Vec<&str> = set.pairs.iter().map(|pair| pair.en.as_str()).collect();
+            let other: Vec<&str> = set.pairs.iter().map(|pair| pair.other.as_str()).collect();
+            let mut differences = Vec::with_capacity(set.pairs.len() * 2);
+            for role in [Role::Query, Role::Passage] {
+                let english = embed_all(embedder, &en, role)?;
+                let translated = embed_all(embedder, &other, role)?;
+                for (e, t) in english.iter().zip(&translated) {
+                    differences.push(t.iter().zip(e).map(|(t, e)| f64::from(t - e)).collect::<Vec<f64>>());
+                }
             }
+            strongest_directions(&differences, embedder.dimensions(), *count, &mut found);
         }
         Ok(Self {
-            set: set.hash(),
+            sets: sets.iter().map(|(set, _)| set.hash()).collect(),
             recipe: embedder.recipe(),
-            axes: strongest_directions(&differences, embedder.dimensions(), count),
+            axes: found.into_iter().map(|v| v.into_iter().map(|x| x as f32).collect()).collect(),
         })
     }
 
@@ -156,12 +186,12 @@ fn embed_all(embedder: &mut dyn Embedder, texts: &[&str], role: Role) -> Result<
     Ok(out)
 }
 
-/// The `count` directions the rows lean along most: the leading eigenvectors
-/// of the rows' second-moment matrix, found one at a time by repeated
-/// multiplication, each kept at right angles to those before it. Each is
-/// signed so that its largest component is positive, so one set of rows
-/// always gives the same vectors.
-fn strongest_directions(rows: &[Vec<f64>], dimensions: usize, count: usize) -> Vec<Vec<f32>> {
+/// Add to `found` the `count` directions the rows lean along most: the
+/// leading eigenvectors of the rows' second-moment matrix, found one at a
+/// time by repeated multiplication, each kept at right angles to all those
+/// before it. Each is signed so that its largest component is positive, so
+/// one set of rows always gives the same vectors.
+fn strongest_directions(rows: &[Vec<f64>], dimensions: usize, count: usize, found: &mut Vec<Vec<f64>>) {
     let mut moment = vec![0.0f64; dimensions * dimensions];
     for row in rows {
         for i in 0..dimensions {
@@ -171,7 +201,6 @@ fn strongest_directions(rows: &[Vec<f64>], dimensions: usize, count: usize) -> V
             }
         }
     }
-    let mut found: Vec<Vec<f64>> = Vec::with_capacity(count);
     for n in 0..count.min(dimensions) {
         // Any start not at right angles to the answer converges; one fixed
         // start keeps the result the same from run to run.
@@ -180,7 +209,7 @@ fn strongest_directions(rows: &[Vec<f64>], dimensions: usize, count: usize) -> V
             let mut next: Vec<f64> = (0..dimensions)
                 .map(|i| moment[i * dimensions..(i + 1) * dimensions].iter().zip(&v).map(|(m, x)| m * x).sum())
                 .collect();
-            for before in &found {
+            for before in found.iter() {
                 let along: f64 = next.iter().zip(before).map(|(a, b)| a * b).sum();
                 for (a, b) in next.iter_mut().zip(before) {
                     *a -= along * b;
@@ -207,7 +236,6 @@ fn strongest_directions(rows: &[Vec<f64>], dimensions: usize, count: usize) -> V
         }
         found.push(v);
     }
-    found.into_iter().map(|v| v.into_iter().map(|x| x as f32).collect()).collect()
 }
 
 #[cfg(test)]
@@ -220,11 +248,11 @@ mod tests {
     fn the_parallel_set_reads_and_its_name_ignores_line_endings() {
         let set = ParallelSet::parse(SET).unwrap();
         assert!(set.pairs.len() >= 400, "{} pairs", set.pairs.len());
-        assert!(set.pairs.iter().all(|pair| !pair.en.trim().is_empty() && !pair.ru.trim().is_empty()));
+        assert!(set.pairs.iter().all(|pair| !pair.en.trim().is_empty() && !pair.other.trim().is_empty()));
         let turned = ParallelSet::parse(&SET.replace('\n', "\r\n")).unwrap();
         assert_eq!(turned.hash(), set.hash());
         let mut other = set.clone();
-        other.pairs[0].ru.push('!');
+        other.pairs[0].other.push('!');
         assert_ne!(other.hash(), set.hash());
     }
 
@@ -244,11 +272,36 @@ mod tests {
             }
             rows.push(row);
         }
-        let found = strongest_directions(&rows, dimensions, 2);
+        let mut found = Vec::new();
+        strongest_directions(&rows, dimensions, 2, &mut found);
         assert!((found[0][2] - 1.0).abs() < 1e-4, "{:?}", found[0]);
         assert!((found[1][4] - 1.0).abs() < 1e-4, "{:?}", found[1]);
-        let dot: f32 = found[0].iter().zip(&found[1]).map(|(a, b)| a * b).sum();
+        let dot: f64 = found[0].iter().zip(&found[1]).map(|(a, b)| a * b).sum();
         assert!(dot.abs() < 1e-5);
+    }
+
+    /// A second language's pairs lean partly along the first's direction:
+    /// what they add is the rest, at right angles to it.
+    #[test]
+    fn a_second_language_adds_only_what_is_its_own() {
+        let mut found = Vec::new();
+        strongest_directions(&[vec![2.0, 0.0, 0.0], vec![-2.0, 0.0, 0.0]], 3, 1, &mut found);
+        strongest_directions(&[vec![3.0, 1.0, 0.0], vec![3.1, 0.9, 0.0]], 3, 1, &mut found);
+        assert_eq!(found.len(), 2);
+        assert!((found[0][0] - 1.0).abs() < 1e-6, "{:?}", found[0]);
+        assert!((found[1][1] - 1.0).abs() < 1e-6, "{:?}", found[1]);
+    }
+
+    /// Every set built in reads, has pairs enough, and together they give the
+    /// directions the catalogue keeps.
+    #[test]
+    fn the_languages_give_the_directions_there_are() {
+        let languages = languages();
+        assert_eq!(languages.iter().map(|(_, count)| count).sum::<usize>(), AXES);
+        for (set, _) in &languages {
+            assert!(set.pairs.len() >= 90, "{} pairs", set.pairs.len());
+            assert!(set.pairs.iter().all(|pair| !pair.en.trim().is_empty() && !pair.other.trim().is_empty()));
+        }
     }
 
     /// What is removed is gone - the vector has nothing left along an axis -
@@ -256,7 +309,7 @@ mod tests {
     #[test]
     fn a_vector_loses_its_language_and_keeps_its_length() {
         let axes = LanguageAxes {
-            set: String::new(),
+            sets: Vec::new(),
             recipe: String::new(),
             axes: vec![vec![1.0, 0.0, 0.0], vec![0.0, 0.6, 0.8]],
         };

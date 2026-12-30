@@ -1,0 +1,485 @@
+{
+ "about": "Pairs of texts that say the same thing in English and in Spanish: every fifth of the English texts of parallel-en-ru.json, put into Spanish for nooma (none is taken from anywhere). Spanish has a direction of its own beside the two that set gives. See docs/adr/0008-meaning-without-the-language.md.",
+ "pairs": [
+  {
+   "kind": "query",
+   "en": "how to undo last commit",
+   "es": "cómo deshacer el último commit"
+  },
+  {
+   "kind": "query",
+   "en": "curl post json header",
+   "es": "curl post con cabecera json"
+  },
+  {
+   "kind": "query",
+   "en": "sql left join vs inner join",
+   "es": "sql diferencia entre left join e inner join"
+  },
+  {
+   "kind": "query",
+   "en": "env variable not found in container",
+   "es": "no se encuentra la variable de entorno en el contenedor"
+  },
+  {
+   "kind": "query",
+   "en": "flaky test retry strategy",
+   "es": "estrategia de reintentos para tests inestables"
+  },
+  {
+   "kind": "query",
+   "en": "bcrypt cost factor choose",
+   "es": "qué factor de coste elegir en bcrypt"
+  },
+  {
+   "kind": "sentence",
+   "en": "I forgot to run `git pull --rebase` before pushing, so the remote rejected my branch.",
+   "es": "Se me olvidó ejecutar `git pull --rebase` antes de subir los cambios, así que el remoto rechazó mi rama."
+  },
+  {
+   "kind": "sentence",
+   "en": "Ctrl+Shift+P opens the command palette, which is faster than hunting through menus.",
+   "es": "Ctrl+Shift+P abre la paleta de comandos, que es más rápido que ir buscando por los menús."
+  },
+  {
+   "kind": "sentence",
+   "en": "The `/var/www` directory was set to 755 and handed over to the deploy user.",
+   "es": "El directorio `/var/www` quedó con permisos 755 y pasó a ser del usuario de despliegue."
+  },
+  {
+   "kind": "sentence",
+   "en": "I set the editor to use spaces instead of tabs, with an indent width of four.",
+   "es": "Puse el editor para que use espacios en vez de tabuladores, con una sangría de cuatro."
+  },
+  {
+   "kind": "sentence",
+   "en": "An SSH key without a passphrase is a bad idea if the machine can be stolen.",
+   "es": "Una clave SSH sin contraseña es mala idea si pueden robar el equipo."
+  },
+  {
+   "kind": "sentence",
+   "en": "We rotate the API tokens every 90 days and revoke the old ones immediately.",
+   "es": "Cambiamos los tokens de la API cada 90 días y revocamos los antiguos de inmediato."
+  },
+  {
+   "kind": "sentence",
+   "en": "The migration adds an `archived_at` column that defaults to NULL.",
+   "es": "La migración añade una columna `archived_at` que por defecto es NULL."
+  },
+  {
+   "kind": "sentence",
+   "en": "Use `tail -f app.log` to watch new lines as they appear.",
+   "es": "Usa `tail -f app.log` para ver las líneas nuevas según aparecen."
+  },
+  {
+   "kind": "sentence",
+   "en": "A separate read-only database user for reports prevents them from accidentally changing data.",
+   "es": "Un usuario aparte de la base de datos, solo de lectura, para los informes evita que cambien datos por accidente."
+  },
+  {
+   "kind": "passage",
+   "en": "The deploy script builds the image, pushes it to the registry and restarts the service. If the health check fails twice in a row, it stops and leaves the old version running.",
+   "es": "El script de despliegue construye la imagen, la sube al registro y reinicia el servicio. Si la comprobación de estado falla dos veces seguidas, se detiene y deja en marcha la versión anterior."
+  },
+  {
+   "kind": "passage",
+   "en": "The `config.toml` file is read at startup. Values from environment variables override it, so in production there is no need to put the password into the file.",
+   "es": "El archivo `config.toml` se lee al arrancar. Los valores de las variables de entorno lo sustituyen, así que en producción no hace falta poner la contraseña en el archivo."
+  },
+  {
+   "kind": "passage",
+   "en": "A good bug report has steps to reproduce, the expected result and the actual result. Without them, the first hour of work is spent just guessing what happened.",
+   "es": "Un buen informe de error tiene los pasos para reproducirlo, el resultado esperado y el resultado real. Sin eso, la primera hora de trabajo se va en adivinar qué pasó."
+  },
+  {
+   "kind": "passage",
+   "en": "The `events` table grew to 300 million rows, and queries by date slowed down. We split it into monthly partitions and move old partitions to the archive.",
+   "es": "La tabla `events` creció hasta 300 millones de filas y las consultas por fecha se volvieron lentas. La dividimos en particiones mensuales y movemos las antiguas al archivo."
+  },
+  {
+   "kind": "passage",
+   "en": "We added a rate limit of 100 requests per minute per key. Clients that go over it get `HTTP 429` and a `Retry-After` header telling them when to try again.",
+   "es": "Añadimos un límite de 100 peticiones por minuto y clave. Los clientes que lo superan reciben `HTTP 429` y una cabecera `Retry-After` que les dice cuándo volver a intentarlo."
+  },
+  {
+   "kind": "passage",
+   "en": "In `crontab` the time is given in the server's time zone, not yours. It is easy to forget when the server sits in another zone, and the job ends up running in the middle of the night.",
+   "es": "En `crontab` la hora se da en la zona horaria del servidor, no en la tuya. Es fácil olvidarlo cuando el servidor está en otra zona, y la tarea acaba ejecutándose en mitad de la noche."
+  },
+  {
+   "kind": "note",
+   "en": "## Rolling back\nIf the new version fails health checks, the previous image is started again.",
+   "es": "## Volver atrás\nSi la versión nueva no pasa las comprobaciones de estado, se arranca de nuevo la imagen anterior."
+  },
+  {
+   "kind": "note",
+   "en": "## Branch naming\nUse the prefixes `feature/`, `fix/` and `chore/`. For example, `fix/login-redirect`.",
+   "es": "## Nombres de las ramas\nUsa los prefijos `feature/`, `fix/` y `chore/`. Por ejemplo, `fix/login-redirect`."
+  },
+  {
+   "kind": "note",
+   "en": "## Restoring a dump\nCreate an empty database first, then run `psql -f dump.sql`. Check the row counts before switching traffic.",
+   "es": "## Restaurar un volcado\nPrimero crea una base de datos vacía y luego ejecuta `psql -f dump.sql`. Comprueba el número de filas antes de cambiar el tráfico."
+  },
+  {
+   "kind": "query",
+   "en": "how long to boil buckwheat",
+   "es": "cuánto tiempo se cuece el trigo sarraceno"
+  },
+  {
+   "kind": "query",
+   "en": "rent deposit return deadline",
+   "es": "plazo para devolver la fianza del alquiler"
+  },
+  {
+   "kind": "query",
+   "en": "air conditioner not cooling enough",
+   "es": "el aire acondicionado no enfría bastante"
+  },
+  {
+   "kind": "query",
+   "en": "how much to keep in an emergency fund",
+   "es": "cuánto dinero tener en un fondo de emergencia"
+  },
+  {
+   "kind": "query",
+   "en": "compare olive oil price per litre",
+   "es": "comparar el precio del aceite de oliva por litro"
+  },
+  {
+   "kind": "query",
+   "en": "ice building up in freezer",
+   "es": "se acumula hielo en el congelador"
+  },
+  {
+   "kind": "sentence",
+   "en": "I always check the price per kilo, not the price on the big yellow sticker.",
+   "es": "Siempre miro el precio por kilo, no el precio del cartel amarillo grande."
+  },
+  {
+   "kind": "sentence",
+   "en": "Soaking the beans overnight cuts the cooking time almost in half.",
+   "es": "Dejar las judías en remojo toda la noche reduce el tiempo de cocción casi a la mitad."
+  },
+  {
+   "kind": "sentence",
+   "en": "Towels come out stiff when I use too much washing powder.",
+   "es": "Las toallas salen tiesas cuando pongo demasiado detergente."
+  },
+  {
+   "kind": "sentence",
+   "en": "Mum's pancake batter needs to rest for twenty minutes, otherwise they tear in the pan.",
+   "es": "La masa de tortitas de mamá tiene que reposar veinte minutos; si no, se rompen en la sartén."
+  },
+  {
+   "kind": "sentence",
+   "en": "We agreed with the neighbours upstairs to stop drilling after eight in the evening.",
+   "es": "Acordamos con los vecinos de arriba no taladrar después de las ocho de la tarde."
+  },
+  {
+   "kind": "sentence",
+   "en": "The mechanic said the brake pads will last another few thousand kilometres, but not more.",
+   "es": "El mecánico dijo que las pastillas de freno aguantarán unos miles de kilómetros más, pero no más."
+  },
+  {
+   "kind": "sentence",
+   "en": "My salary arrives on the 10th, so I schedule the rent payment for the 11th.",
+   "es": "Cobro el día 10, así que programo el pago del alquiler para el 11."
+  },
+  {
+   "kind": "sentence",
+   "en": "Ten minutes with a squeegee after each shower keeps the glass free of limescale.",
+   "es": "Diez minutos con el limpiacristales después de cada ducha mantienen la mampara sin cal."
+  },
+  {
+   "kind": "sentence",
+   "en": "Only half of the monthly budget is gone, but we are already out of the grocery envelope.",
+   "es": "Solo se ha ido la mitad del presupuesto del mes, pero el sobre de la comida ya está vacío."
+  },
+  {
+   "kind": "passage",
+   "en": "Our new flat has underfloor heating, which responds slowly. If you turn it up in the evening, the room is warm only by morning. It is better to set a schedule and leave it alone.",
+   "es": "Nuestro piso nuevo tiene suelo radiante, que responde despacio. Si lo subes por la tarde, la habitación no está caliente hasta la mañana. Es mejor poner un horario y no tocarlo."
+  },
+  {
+   "kind": "passage",
+   "en": "Buckwheat needs two parts of water to one part of grain. Bring it to the boil, lower the heat and cover. After twelve minutes, switch off and leave it under a towel for another ten.",
+   "es": "El trigo sarraceno necesita dos partes de agua por una de grano. Llévalo a ebullición, baja el fuego y tápalo. A los doce minutos apágalo y déjalo diez más bajo un paño."
+  },
+  {
+   "kind": "passage",
+   "en": "The tram line near our house is being repaired until the end of November. Buses replace it, but they run every 15 minutes instead of every 6. I now leave home ten minutes earlier.",
+   "es": "La línea de tranvía cerca de casa está en obras hasta finales de noviembre. La sustituyen autobuses, pero pasan cada 15 minutos en vez de cada 6. Ahora salgo de casa diez minutos antes."
+  },
+  {
+   "kind": "passage",
+   "en": "Most subscriptions renew automatically, often with a price increase buried in an email. Once a quarter I open my bank statement and underline every recurring charge. Last time I found two services I had not used since spring.",
+   "es": "La mayoría de las suscripciones se renuevan solas, a menudo con una subida de precio escondida en un correo. Una vez al trimestre abro el extracto del banco y subrayo cada cargo que se repite. La última vez encontré dos servicios que no usaba desde la primavera."
+  },
+  {
+   "kind": "passage",
+   "en": "A bookshelf from a flat-pack store survived three moves because we always kept the little wrench and the screws in a bag taped to the back. Without it, the shelf would have been scrap by now.",
+   "es": "Una estantería para montar en casa sobrevivió a tres mudanzas porque siempre guardábamos la llavecita y los tornillos en una bolsa pegada por detrás. Sin eso, la estantería ya sería chatarra."
+  },
+  {
+   "kind": "passage",
+   "en": "The recipe says to chill the dough for an hour, but I leave it overnight. The biscuits hold their shape better and taste richer. Just remember to take the dough out thirty minutes before rolling.",
+   "es": "La receta dice que la masa se enfríe una hora, pero yo la dejo toda la noche. Las galletas mantienen mejor la forma y saben más ricas. Solo hay que acordarse de sacar la masa treinta minutos antes de estirarla."
+  },
+  {
+   "kind": "note",
+   "en": "## Groceries for the week\nBuy rice, oats and lentils in kilo bags. Check the price per kilo before taking any promo item.",
+   "es": "## Compra de la semana\nComprar arroz, avena y lentejas en bolsas de un kilo. Mirar el precio por kilo antes de coger algo en oferta."
+  },
+  {
+   "kind": "note",
+   "en": "## Emergency fund\nGoal: three months of fixed costs, about 3,600. Add 150 every month until it is reached.",
+   "es": "## Fondo de emergencia\nObjetivo: tres meses de gastos fijos, unos 3.600. Añadir 150 cada mes hasta llegar."
+  },
+  {
+   "kind": "note",
+   "en": "## Monthly check\nOn the 25th, send the electricity reading and review recurring card payments.",
+   "es": "## Revisión mensual\nEl día 25, enviar la lectura de la luz y repasar los pagos periódicos con tarjeta."
+  },
+  {
+   "kind": "query",
+   "en": "why do my knees hurt after squats",
+   "es": "por qué me duelen las rodillas después de las sentadillas"
+  },
+  {
+   "kind": "query",
+   "en": "hamstring stretch before bed",
+   "es": "estiramiento de isquiotibiales antes de dormir"
+  },
+  {
+   "kind": "query",
+   "en": "how to calm down before a presentation",
+   "es": "cómo calmarse antes de una presentación"
+  },
+  {
+   "kind": "query",
+   "en": "how often is it normal for a cat to vomit hairballs",
+   "es": "cada cuánto es normal que un gato vomite bolas de pelo"
+  },
+  {
+   "kind": "query",
+   "en": "how to read 20 books a year",
+   "es": "cómo leer 20 libros al año"
+  },
+  {
+   "kind": "query",
+   "en": "does magnesium before bed help sleep",
+   "es": "ayuda el magnesio a dormir si se toma por la noche"
+  },
+  {
+   "kind": "sentence",
+   "en": "I started going to bed at 23:00 and my afternoon slump has almost disappeared.",
+   "es": "Empecé a acostarme a las 23:00 y el bajón de la tarde casi ha desaparecido."
+  },
+  {
+   "kind": "sentence",
+   "en": "The pharmacist reminded me to finish the whole course of antibiotics even if I feel better.",
+   "es": "La farmacéutica me recordó que termine todo el tratamiento de antibióticos aunque me sienta mejor."
+  },
+  {
+   "kind": "sentence",
+   "en": "Our son is ten, and he has finally agreed to pack his school bag the evening before.",
+   "es": "Nuestro hijo tiene diez años y por fin ha aceptado preparar la mochila la noche anterior."
+  },
+  {
+   "kind": "sentence",
+   "en": "I learn ten new Spanish words every morning while the coffee brews.",
+   "es": "Aprendo diez palabras nuevas de español cada mañana mientras se hace el café."
+  },
+  {
+   "kind": "sentence",
+   "en": "Motivation got me to sign up, but it is the schedule that keeps me going.",
+   "es": "La motivación me llevó a apuntarme, pero es el horario lo que me hace seguir."
+  },
+  {
+   "kind": "sentence",
+   "en": "Static stretching works best after a workout, not before it.",
+   "es": "Los estiramientos estáticos funcionan mejor después del entrenamiento, no antes."
+  },
+  {
+   "kind": "sentence",
+   "en": "Eating dinner at least three hours before bed improved my sleep.",
+   "es": "Cenar al menos tres horas antes de acostarme mejoró mi sueño."
+  },
+  {
+   "kind": "sentence",
+   "en": "My language partner corrects my Spanish, and I correct her English, one hour every Tuesday.",
+   "es": "Mi compañera de idiomas corrige mi español y yo corrijo su inglés, una hora cada martes."
+  },
+  {
+   "kind": "sentence",
+   "en": "My brother and I agreed to call each other every Sunday, even if only for five minutes.",
+   "es": "Mi hermano y yo quedamos en llamarnos todos los domingos, aunque sean solo cinco minutos."
+  },
+  {
+   "kind": "passage",
+   "en": "I used to treat sleep as the first thing to cut when work piled up. After a month of seven and a half hours a night, I forget fewer things and snap at people less. It turns out that rest was the productive part.",
+   "es": "Antes, cuando se acumulaba el trabajo, lo primero que recortaba era el sueño. Tras un mes durmiendo siete horas y media cada noche, olvido menos cosas y contesto mal a menos gente. Resulta que el descanso era la parte productiva."
+  },
+  {
+   "kind": "passage",
+   "en": "If your hips feel stiff after a long day at a desk, try a deep lunge with the back knee on a folded towel. Hold it for a minute on each side and breathe slowly. Don't bounce.",
+   "es": "Si notas las caderas rígidas después de un día largo en el escritorio, prueba una zancada profunda con la rodilla de atrás sobre una toalla doblada. Aguanta un minuto por cada lado y respira despacio. No rebotes."
+  },
+  {
+   "kind": "passage",
+   "en": "After a long day of reading I used to get headaches behind my eyes. The optician said it was mild farsightedness and prescribed glasses for reading only. The headaches were gone within a week.",
+   "es": "Después de un día largo leyendo me dolía la cabeza detrás de los ojos. El óptico dijo que era una hipermetropía leve y me recetó gafas solo para leer. En una semana los dolores desaparecieron."
+  },
+  {
+   "kind": "passage",
+   "en": "Our eleven-year-old was anxious about her maths test. Instead of reassuring her, we asked what she would do if she got stuck. Having a plan calmed her down more than any pep talk.",
+   "es": "Nuestra hija de once años estaba nerviosa por el examen de matemáticas. En vez de tranquilizarla, le preguntamos qué haría si se quedaba atascada. Tener un plan la calmó más que cualquier discurso de ánimo."
+  },
+  {
+   "kind": "passage",
+   "en": "I used to cram grammar tables and still froze in conversation. Now I speak for fifteen minutes a day with a tutor, even if badly. My vocabulary is smaller than before, but I can actually say things.",
+   "es": "Antes me empollaba tablas de gramática y aun así me quedaba en blanco al conversar. Ahora hablo quince minutos al día con un profesor, aunque sea mal. Mi vocabulario es menor que antes, pero de verdad puedo decir cosas."
+  },
+  {
+   "kind": "passage",
+   "en": "Waiting to feel motivated is a trap. I commit to five minutes, and nine times out of ten I keep going. Starting is the hard part, not continuing.",
+   "es": "Esperar a sentirse motivado es una trampa. Me comprometo a cinco minutos, y nueve de cada diez veces sigo. Lo difícil es empezar, no continuar."
+  },
+  {
+   "kind": "note",
+   "en": "## Vet visit\nThe cat needs her second vaccine three weeks after the first. Ask about the flea treatment while we are there.",
+   "es": "## Visita al veterinario\nLa gata necesita la segunda vacuna tres semanas después de la primera. Preguntar por el tratamiento contra las pulgas ya que estamos allí."
+  },
+  {
+   "kind": "note",
+   "en": "## Grandma's medicines\nBlood pressure tablet in the morning, vitamin D with lunch. Check the supply every second Sunday.",
+   "es": "## Medicinas de la abuela\nLa pastilla de la tensión por la mañana, la vitamina D con la comida. Revisar lo que queda un domingo sí y otro no."
+  },
+  {
+   "kind": "note",
+   "en": "## Parent meeting\nThe teacher says Mia is strong at reading but rushes through maths. Practise checking answers before handing in.",
+   "es": "## Reunión de padres\nLa profesora dice que Mia lee muy bien pero va con prisas en matemáticas. Practicar cómo revisar las respuestas antes de entregar."
+  },
+  {
+   "kind": "query",
+   "en": "best time to visit the fjords",
+   "es": "mejor época para visitar los fiordos"
+  },
+  {
+   "kind": "query",
+   "en": "how to read contour lines on a map",
+   "es": "cómo leer las curvas de nivel en un mapa"
+  },
+  {
+   "kind": "query",
+   "en": "what is entropy in simple terms",
+   "es": "qué es la entropía en palabras sencillas"
+  },
+  {
+   "kind": "query",
+   "en": "how to tune a violin by ear",
+   "es": "cómo afinar un violín de oído"
+  },
+  {
+   "kind": "query",
+   "en": "how to start writing a novel",
+   "es": "cómo empezar a escribir una novela"
+  },
+  {
+   "kind": "query",
+   "en": "how to negotiate salary after an offer",
+   "es": "cómo negociar el sueldo después de una oferta"
+  },
+  {
+   "kind": "sentence",
+   "en": "Our flight to Lisbon leaves at 6:40, so we have to be at the airport by four.",
+   "es": "Nuestro vuelo a Lisboa sale a las 6:40, así que tenemos que estar en el aeropuerto a las cuatro."
+  },
+  {
+   "kind": "sentence",
+   "en": "In Seville the summer afternoons reach forty degrees, and the locals simply vanish indoors until six.",
+   "es": "En Sevilla las tardes de verano llegan a cuarenta grados, y la gente de allí simplemente se queda en casa hasta las seis."
+  },
+  {
+   "kind": "sentence",
+   "en": "Vinegar and baking soda react to release carbon dioxide, which is why the mixture foams.",
+   "es": "El vinagre y el bicarbonato reaccionan y sueltan dióxido de carbono, por eso la mezcla hace espuma."
+  },
+  {
+   "kind": "sentence",
+   "en": "Soft window light from the left gives the portrait its calm mood.",
+   "es": "La luz suave de la ventana desde la izquierda le da al retrato su aire tranquilo."
+  },
+  {
+   "kind": "sentence",
+   "en": "The notary said the signature has to be made in his presence, even if the document is already printed.",
+   "es": "El notario dijo que la firma tiene que hacerse en su presencia, aunque el documento ya esté impreso."
+  },
+  {
+   "kind": "sentence",
+   "en": "The Stoics did not ask us to feel nothing; they asked us to question our first reaction.",
+   "es": "Los estoicos no nos pedían no sentir nada; nos pedían cuestionar nuestra primera reacción."
+  },
+  {
+   "kind": "sentence",
+   "en": "A strong El Niño usually brings a wetter winter to the west coast of South America.",
+   "es": "Un El Niño fuerte suele traer un invierno más lluvioso a la costa oeste de Sudamérica."
+  },
+  {
+   "kind": "sentence",
+   "en": "The microphone should sit about a fist away from the singer's mouth.",
+   "es": "El micrófono debe estar más o menos a un puño de la boca del cantante."
+  },
+  {
+   "kind": "sentence",
+   "en": "A silver gelatin print can last over a hundred years if it is washed properly.",
+   "es": "Una copia en gelatina de plata puede durar más de cien años si se lava bien."
+  },
+  {
+   "kind": "passage",
+   "en": "The embassy's booking system opens new slots at midnight. I set an alarm, refreshed the page twice and got a place on the fourteenth of March. Bring printed copies of everything, even if the form says electronic ones are fine.",
+   "es": "El sistema de citas de la embajada abre nuevos huecos a medianoche. Puse una alarma, recargué la página dos veces y conseguí plaza para el catorce de marzo. Lleva copias impresas de todo, aunque el formulario diga que valen las electrónicas."
+  },
+  {
+   "kind": "passage",
+   "en": "Lake Baikal holds roughly a fifth of the world's unfrozen fresh water. It is also the deepest lake on Earth, at over 1,600 meters. Its age is counted in tens of millions of years.",
+   "es": "El lago Baikal contiene más o menos una quinta parte del agua dulce no helada del mundo. También es el lago más profundo de la Tierra, con más de 1.600 metros. Su edad se cuenta en decenas de millones de años."
+  },
+  {
+   "kind": "passage",
+   "en": "Crows can remember human faces. Researchers who wore a mask while catching birds were scolded by crows for years afterwards, even by birds that had never been caught.",
+   "es": "Los cuervos recuerdan las caras humanas. A los investigadores que llevaban una máscara al atrapar pájaros los cuervos les graznaron durante años, incluso los que nunca habían sido atrapados."
+  },
+  {
+   "kind": "passage",
+   "en": "A good playlist is built like a good evening: a slow start, a peak in the middle, a quiet end. I put the loudest track about two thirds of the way in, never first. Songs in the same key also blend more smoothly.",
+   "es": "Una buena lista de canciones se construye como una buena velada: un comienzo lento, un punto alto en medio, un final tranquilo. Pongo el tema más ruidoso a unos dos tercios, nunca el primero. Las canciones en la misma tonalidad también enlazan mejor."
+  },
+  {
+   "kind": "passage",
+   "en": "We tested the new strategy game with four players, and it took three hours instead of the promised ninety minutes. The rulebook is fine, but the turn order drags. Next time we will cut the trading phase.",
+   "es": "Probamos el nuevo juego de estrategia con cuatro jugadores y duró tres horas en vez de los noventa minutos prometidos. El reglamento está bien, pero el orden de turnos se hace largo. La próxima vez recortaremos la fase de comercio."
+  },
+  {
+   "kind": "passage",
+   "en": "Salary is only one number in an offer. Ask about the review cycle, the bonus rules and extra days off. A smaller raise with a clear path to promotion is often worth more.",
+   "es": "El sueldo es solo un número de la oferta. Pregunta por las revisiones, las reglas de las primas y los días libres extra. Una subida menor con un camino claro al ascenso suele valer más."
+  },
+  {
+   "kind": "note",
+   "en": "## Packing\nRoll clothes tightly and keep one dry set in a separate bag. The rain always comes on the first and the last day.",
+   "es": "## Maleta\nEnrollar la ropa bien apretada y guardar una muda seca en una bolsa aparte. La lluvia siempre llega el primer día y el último."
+  },
+  {
+   "kind": "note",
+   "en": "## Acid and water\nAdd acid to water, never water to acid. The heat released can make the drops spit.",
+   "es": "## Ácido y agua\nEchar el ácido al agua, nunca el agua al ácido. El calor que se suelta puede hacer saltar las gotas."
+  },
+  {
+   "kind": "note",
+   "en": "## Character arc\nA character changes when a belief starts to cost them something. Write the cost first.",
+   "es": "## Arco del personaje\nUn personaje cambia cuando una creencia empieza a costarle algo. Escribe primero el coste."
+  }
+ ]
+}

@@ -1387,7 +1387,7 @@ mod tests {
     #[test]
     fn a_passage_and_a_query_lose_the_same_language() {
         let axes = LanguageAxes {
-            set: String::new(),
+            sets: Vec::new(),
             recipe: String::new(),
             axes: vec![vec![1.0, 0.0, 0.0, 0.0]],
         };

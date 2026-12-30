@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use nooma_core::embed::OnnxEmbedder;
 use nooma_core::eval::{Evaluation, QuerySet};
-use nooma_core::neutral::{AXES, LanguageAxes, ParallelSet};
+use nooma_core::neutral::{LanguageAxes, languages};
 use nooma_core::{Embedder, Library, Model as _, ModelSpec, Role};
 
 fn models_dir() -> PathBuf {
@@ -132,22 +132,64 @@ fn the_model_finds_a_document_by_meaning_in_either_language() {
 }
 
 /// The directions the catalogue removes from this model's vectors are the
-/// ones the parallel set gives when measured with it now - not with the
+/// ones the parallel sets give when measured with it now - not with the
 /// runtime it was measured with once. Compared as what they remove, since a
 /// direction and its opposite remove the same thing.
 #[test]
-fn the_catalogue_s_language_is_what_the_parallel_set_gives_this_model() {
+fn the_catalogue_s_languages_are_what_the_parallel_sets_give_this_model() {
     let mut model = model();
     let kept = model.language().expect("the default model's language is measured").clone();
-    let set = ParallelSet::parse(include_str!("../data/parallel-en-ru.json")).unwrap();
-    let measured = LanguageAxes::measure(&mut model, &set, AXES).unwrap();
-    assert_eq!(measured.set, kept.set);
+    let measured = LanguageAxes::measure(&mut model, &languages()).unwrap();
+    assert_eq!(measured.sets, kept.sets);
     assert_eq!(measured.recipe, kept.recipe);
-    // The overlap of the two pairs of directions: one per direction kept,
-    // when they span the same plane.
+    // The overlap of the two sets of directions: one per direction kept,
+    // when they span the same space.
     for axis in &kept.axes {
         let along: f32 = measured.axes.iter().map(|m| m.iter().zip(axis).map(|(a, b)| a * b).sum::<f32>().powi(2)).sum();
-        assert!(along > 0.999, "a kept direction lies {along:.4} in the measured plane");
+        assert!(along > 0.999, "a kept direction lies {along:.4} in the measured space");
+    }
+}
+
+/// A question in one language, its answer in another, and twenty-nine texts
+/// on other subjects in the question's own: the answer leads them, between
+/// any two of the three languages. With the direction of Spanish left in, a
+/// Spanish question had the English answer first for one subject in six.
+#[test]
+fn an_answer_in_another_language_leads_what_is_off_the_subject() {
+    let set: serde_json::Value = serde_json::from_str(include_str!("meaning/three-languages.json")).unwrap();
+    let subjects = set["subjects"].as_array().unwrap();
+    let mut model = model();
+    let axes = model.language().expect("the default model's language is measured").clone();
+    let mut read = |language: &str, side: &str, role: Role| -> Vec<Vec<f32>> {
+        let texts: Vec<&str> = subjects.iter().map(|subject| subject[language][side].as_str().unwrap()).collect();
+        let mut vectors = Vec::new();
+        for batch in texts.chunks(16) {
+            vectors.extend(model.embed(batch, role).unwrap());
+        }
+        vectors.iter_mut().for_each(|vector| axes.remove(vector));
+        vectors
+    };
+    let languages = ["en", "ru", "es"];
+    let read: Vec<(Vec<Vec<f32>>, Vec<Vec<f32>>)> = languages
+        .iter()
+        .map(|language| (read(language, "question", Role::Query), read(language, "answer", Role::Passage)))
+        .collect();
+    let cosine = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>();
+    for (asked, (questions, own)) in languages.iter().zip(&read) {
+        for (answered, (_, answers)) in languages.iter().zip(&read) {
+            let mrr = questions
+                .iter()
+                .enumerate()
+                .map(|(i, question)| {
+                    let answer = cosine(question, &answers[i]);
+                    let above = own.iter().enumerate().filter(|(j, text)| *j != i && cosine(question, text) > answer).count();
+                    1.0 / (above + 1) as f32
+                })
+                .sum::<f32>()
+                / questions.len() as f32;
+            println!("{asked}→{answered}: MRR {mrr:.2}");
+            assert!(mrr >= 0.55, "{asked}→{answered}: MRR {mrr:.2}");
+        }
     }
 }
 
