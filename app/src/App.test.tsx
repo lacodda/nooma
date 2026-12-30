@@ -455,6 +455,14 @@ describe('App', () => {
     expect(screen.getByRole('list', { name: 'Results' }).querySelectorAll('li')).toHaveLength(1)
   })
 
+  it('says nothing of the words when what is like a document is asked for', async () => {
+    answer(oneSource, ready, { ...whole, all_words: true, hits: [supply] }, { ...byWords, hits: [] })
+    render(<App />)
+    await typed('like:contracts.md')
+    await screen.findByText('Supply terms')
+    expect(screen.queryByText(/only the nearest in meaning/)).toBeNull()
+  })
+
   it('shows copies of one text as one row, and names each place in the preview, opened where it is', async () => {
     windowWide(true)
     const copied: Ranked = {

@@ -404,6 +404,8 @@ fn like(finder: &crate::Finder, index: &crate::SemanticIndex, question: &Questio
         row.linked = linking.contains(&row.hit.path) || finder.linkers(&row.hit.path)?.iter().any(|linker| examples.contains(linker));
     }
     answer.examples = examples;
+    // Each holds the words typed beside the document, or none were typed.
+    answer.all_words = true;
     Ok(answer)
 }
 

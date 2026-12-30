@@ -438,6 +438,7 @@ fn a_document_leads_to_the_ones_that_say_the_same() {
     let answer = ask("like:kettle.md");
     assert_eq!(answer.examples, [fixture.notes.join("kettle.md")]);
     assert_eq!(answer.hits.len(), 5, "all but the document itself");
+    assert!(answer.all_words, "no word was asked for that a row does not hold");
     assert_eq!(names("like:kettle.md"), names("like:Kettle"), "the extension may be left out, and the case");
     assert_eq!(ask("like:old/kettle").examples, [fixture.notes.join("old/kettle.txt")]);
 
