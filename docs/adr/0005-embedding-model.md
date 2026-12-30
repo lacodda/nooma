@@ -46,3 +46,17 @@ Rejected alternatives:
 - **Load models by name from the Hub cache.** Convenient, and the weights could change under the name with nothing to notice it.
 - **`bge-m3`.** The strongest on the synthetic set (MRR 0.87 against 0.63), and twenty times slower: 0.6 passages a second, 233 ms to turn a question into a vector, 2.3 GB. A two-thousand-note vault would take most of a day to read, which a tool running beside its owner's work cannot ask. It stays in the catalogue for measurement.
 - **`paraphrase-multilingual-MiniLM-L12-v2`.** The fastest (12-13 passages a second) and the only one of the fast two that crosses languages at all (MRR 0.21-0.23 across, on the private archive), but worse than plain full-text within a language (0.27 against 0.49 on Russian), and it reads only the first 128 tokens of a chunk.
+
+## Measured again, v0.19.0
+
+The middle size of the same family, `multilingual-e5-base` (278M parameters, 768 dimensions), and the int8 files the models' authors publish were measured on 2026-12-29: a slice of the private archive, 222 documents and 3,083 passages, the seventy questions, the language taken out of every model's vectors (ADR 0008). MRR and the share of answers in the first ten are of the one list; speed is on four threads of the same laptop CPU over 208 passages.
+
+| | MRR | In the first ten | English about Russian, in the first ten | Passages a second | Weights |
+| --- | --- | --- | --- | --- | --- |
+| `multilingual-e5-small` | 0.501 | 0.81 | 0.53 | 4.5 | 470 MB |
+| `multilingual-e5-base` | 0.565 | 0.84 | 0.73 | 1.5 | 1.1 GB |
+| `multilingual-e5-base`, int8 | 0.484 | 0.83 | 0.60 | 2.5 | 279 MB |
+
+On a larger slice (337 documents, 6,334 passages) the int8 file of the small model scored 0.457 against 0.463 at 5.7 passages a second, and lost most across languages.
+
+`multilingual-e5-small` stays. The larger model is better, across languages above all, and asks three times the first reading and twice the room for vectors: a price for a person to choose, not for a default. The int8 file gives away everything the larger model gains, and what it computes depends on the processor and on the passages read beside one, which the store of vectors - keyed by the passage alone - cannot have.

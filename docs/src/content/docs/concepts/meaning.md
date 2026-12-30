@@ -74,6 +74,8 @@ What the numbers say:
 - **`paraphrase-multilingual-minilm-l12-v2` crosses languages, a little**, and does worse than plain full-text within one. It also reads only the first 128 tokens of a chunk.
 - **`bge-m3` is the strongest on the synthetic set, and twenty times slower.** At 0.6 passages a second a two-thousand-note vault takes most of a day to read. For a tool that runs on your laptop beside your work, that rules it out whatever it scores; it is in the catalogue for measuring with `nooma eval`.
 
+In v0.19.0 the middle size of the same family was measured too, on a slice of the private corpus, with the language taken out of both. `multilingual-e5-base` is better - an English question had its Russian note among the first ten in 73 cases of a hundred, against 53 - and reads 1.5 passages a second against 4.5, from 1.1 GB of weights. Its int8 file, faster and small, gave away all it gained. So the default stays; the numbers are in [ADR 0005](https://github.com/lacodda/nooma/blob/main/docs/adr/0005-embedding-model.md#measured-again-v0190).
+
 A better multilingual model will come. Changing to it costs a catalogue entry and one pass of computing vectors, and is measured on the same questions before it is made.
 
 ## How the index was checked

@@ -58,6 +58,8 @@ Appliance receipts · March
   Filed the warranty claim for the espresso machine…
 ```
 
+The query narrows itself: `nooma find "warranty type:pdf date:2025"` looks among the PDFs changed in 2025, `path:Papers` among the files of a folder, `-grinder` leaves out what says *grinder*, and `like:receipts.md` finds the documents nearest to that one. `nooma find` alone lists the files changed last, and `nooma saved add` keeps a search under a name. The window's field takes the same - see the [reference](/nooma/reference/find/#find).
+
 `find` reads whatever changed since the last time before it answers, so there is no separate step to remember. `nooma index --watch` keeps the index up to date as files change, the way the window does, and `nooma health` says what could not be read, and why.
 
 For the half by meaning, fetch the model once and let `index` read the folder with it - the first time, an hour or so for a few thousand notes; after that, seconds for what changed:

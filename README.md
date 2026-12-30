@@ -31,7 +31,7 @@ There is exactly one exception, and it is not in the default build: `--prose` ca
 
 ## What works today
 
-v0.18.0 searches your folders two ways at once - by the words in them and by what they mean - and answers with one list, in Russian and English alike. Point it at notes, text files, PDFs, Word documents, books, screenshots and scans, or an Obsidian vault, and search from a window with one field or from the shell:
+v0.18.0 searches your folders two ways at once - by the words in them and by what they mean - and answers with one list, across Russian, English and Spanish. Point it at notes, text files, PDFs, Word documents, books, screenshots and scans, or an Obsidian vault, and search from a window with one field or from the shell:
 
 <p align="center"><img src="https://github.com/lacodda/nooma/raw/main/assets/screenshot.png" alt="The nooma window: one field in the title bar, one list of results marked by the half that found each - Russian notes found for an English question marked another language, the sentence that answered highlighted - and beside it the PDF selected, read at its page among the pages around it, the words of the question marked, with Open, Show in folder and Copy as quote under it" width="720"></p>
 
@@ -53,6 +53,16 @@ Kitchen appliances · Espresso setup (meaning 0.83)
 ```
 
 Any form of a word finds the others; the meaning finds the notes in words they do not use - a guarantee, a repair - and in the other language, and every row it found shows the sentence that answered. Each document appears once, marked by the halves that found it; on the author's own archive the one list beats either half alone. Paste a paragraph into the window - or give it to `nooma similar` - to find what else says the same.
+
+A name is found whole, whatever is typed around it: an invoice's number, a setting, a path, the short hash of a commit. The query narrows itself where you type it - `type:pdf`, `date:2025`, `path:Papers`, `"a phrase"`, `-word` - in the window and in the shell alike, and `like:lease.pdf` finds the documents nearest to one you have, saying which of them it already links to:
+
+```
+$ nooma find "warranty type:pdf date:2024.."
+$ nooma find "like:lease.pdf type:md"
+$ nooma find                      # the files changed last
+$ nooma saved add "Release plans" "release plan type:md"
+$ nooma saved                     # each with how many it has, and how many are new
+```
 
 A PDF is read page by page: its result names the page the answer is on and the chapter its bookmarks give, and a word the typesetter broke across two lines is found whole. On Windows a scanned page is read by the OCR Windows ships with, and so are screenshots and photos of pages: they are found by their words, in whichever installed language they are in, and a row read so is marked OCR.
 
@@ -84,7 +94,7 @@ That is the `nooma` command, from the latest release, for your own account. The 
 
 ## Status
 
-v0.18.0: notes, text, PDF, Word, EPUB and scans, searched by words and by meaning into one list, across Russian and English; every row says why it was found, and copies of one text are one row. The index format still changes between versions and rebuilds itself. See the [changelog](https://github.com/lacodda/nooma/blob/main/CHANGELOG.md) for what has shipped, and [CONTRIBUTING.md](https://github.com/lacodda/nooma/blob/main/CONTRIBUTING.md) for the build.
+v0.18.0: notes, text, PDF, Word, EPUB and scans, searched by words and by meaning into one list, across Russian, English and Spanish; names found whole, searches narrowed by type, date and folder and kept under a name; every row says why it was found, and copies of one text are one row. The index format still changes between versions and rebuilds itself. See the [changelog](https://github.com/lacodda/nooma/blob/main/CHANGELOG.md) for what has shipped, and [CONTRIBUTING.md](https://github.com/lacodda/nooma/blob/main/CONTRIBUTING.md) for the build.
 
 ## License
 
